@@ -3,8 +3,51 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <title>Осознанное самосострадание — Интерактивная рабочая тетрадь</title>
+    <style>
+      html, body { background-color: #faf9f5; color: #1a1c1a; }
+      html[data-theme="dark"], html[data-theme="dark"] body { background-color: #121412; color: #e3e3de; }
+    </style>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>
+      (function () {
+        var theme = 'light';
+        var font = 'md';
+        try {
+          var savedTheme = localStorage.getItem('msc_theme');
+          if (savedTheme === 'dark' || savedTheme === 'light') {
+            theme = savedTheme;
+          } else if (window.Telegram && window.Telegram.WebApp && (window.Telegram.WebApp.colorScheme === 'dark' || window.Telegram.WebApp.colorScheme === 'light')) {
+            theme = window.Telegram.WebApp.colorScheme;
+          } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            theme = 'dark';
+          }
+          var savedFont = localStorage.getItem('msc_font');
+          if (savedFont === 'sm' || savedFont === 'md' || savedFont === 'lg') {
+            font = savedFont;
+          }
+        } catch (e) {}
+
+        var root = document.documentElement;
+        root.dataset.theme = theme;
+        root.dataset.font = font;
+        root.style.colorScheme = theme;
+        root.style.backgroundColor = theme === 'dark' ? '#121412' : '#faf9f5';
+
+        try {
+          var wa = window.Telegram && window.Telegram.WebApp;
+          if (wa) {
+            if (typeof wa.setHeaderColor === 'function') {
+              wa.setHeaderColor(theme === 'dark' ? '#1a1c1a' : '#f4f3ee');
+            }
+            if (typeof wa.setBackgroundColor === 'function') {
+              wa.setBackgroundColor(theme === 'dark' ? '#121412' : '#faf9f5');
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

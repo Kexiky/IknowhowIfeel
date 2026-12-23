@@ -3,7 +3,9 @@ import {
   ApiAuthError,
   fetchWorkbookState,
   getDefaultClientState,
+  saveReminderSettings,
   saveWorkbookState,
+  type ReminderSettings,
   type TgUserInfo,
 } from '../api/client';
 import type { UserState } from '../types/app';
@@ -15,6 +17,8 @@ export function useWorkbookState() {
   const [dataDir, setDataDir] = useState<string | null>(null);
   const [mode, setMode] = useState<'local' | 'telegram'>('local');
   const [tgUser, setTgUser] = useState<TgUserInfo | null>(null);
+  const [reminder, setReminder] = useState<ReminderSettings | null>(null);
+  const [reminderSaving, setReminderSaving] = useState(false);
   const [authError, setAuthError] = useState<{ code: 'unauthorized' | 'forbidden'; message: string } | null>(null);
   const [status, setStatus] = useState<SaveStatus>('loading');
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -27,10 +31,23 @@ export function useWorkbookState() {
     fetchWorkbookState()
       .then((res) => {
         if (!active) return;
-        setState(res.state);
+        const nextState =
+          res.state.updatedAt === null &&
+          typeof document !== 'undefined' &&
+          document.documentElement.dataset.theme === 'dark'
+            ? { ...res.state, settings: { ...res.state.settings, theme: 'dark' as const } }
+            : res.state;
+        try {
+          localStorage.setItem('msc_theme', nextState.settings.theme);
+          localStorage.setItem('msc_font', nextState.settings.fontSize);
+        } catch {
+          // ignore storage errors
+        }
+        setState(nextState);
         setMode(res.mode || 'local');
         setTgUser(res.user || null);
         setDataDir(res.dataDir);
+        setReminder(res.reminder ?? null);
         setAuthError(null);
         loadedRef.current = true;
         setStatus('idle');
@@ -103,5 +120,28 @@ export function useWorkbookState() {
     };
   }, []);
 
-  return { state, updateState, status, errorText, dataDir, mode, tgUser, authError };
+  const updateReminder = useCallback(async (next: ReminderSettings): Promise<ReminderSettings> => {
+    setReminderSaving(true);
+    try {
+      const res = await saveReminderSettings(next);
+      setReminder(res.reminder);
+      return res.reminder;
+    } finally {
+      setReminderSaving(false);
+    }
+  }, []);
+
+  return {
+    state,
+    updateState,
+    status,
+    errorText,
+    dataDir,
+    mode,
+    tgUser,
+    authError,
+    reminder,
+    reminderSaving,
+    updateReminder,
+  };
 }

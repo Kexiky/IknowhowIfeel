@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  Bell,
+  BellOff,
   BookOpen,
   ClipboardCheck,
   Compass,
@@ -12,7 +14,7 @@ import {
   Plus,
   Sparkles,
 } from 'lucide-react';
-import { downloadMarkdownExport } from '../api/client';
+import { downloadMarkdownExport, type ReminderSettings } from '../api/client';
 import { CHAPTER_BY_ID, CHAPTERS } from '../data/chapters';
 import type { AppView, PracticeLog, UserState } from '../types/app';
 
@@ -20,6 +22,9 @@ interface DashboardProps {
   state: UserState;
   mode: 'local' | 'telegram';
   dataDir: string | null;
+  reminder: ReminderSettings | null;
+  reminderSaving: boolean;
+  onUpdateReminder: (next: ReminderSettings) => Promise<ReminderSettings>;
   onNavigate: (view: AppView) => void;
   onOpenSos: () => void;
   onLogPractice: (log: Omit<PracticeLog, 'id' | 'date'>) => void;
@@ -31,16 +36,41 @@ function getTodayDateStr(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function formatTzLabel(offsetMin: number): string {
+  const n = Math.round(offsetMin || 0);
+  const sign = n < 0 ? '-' : '+';
+  const abs = Math.abs(n);
+  const hh = Math.floor(abs / 60);
+  const mm = abs % 60;
+  return mm > 0 ? `UTC${sign}${hh}:${String(mm).padStart(2, '0')}` : `UTC${sign}${hh}`;
+}
+
 export const Dashboard: React.FC<DashboardProps> = ({
   state,
   mode,
   dataDir,
+  reminder,
+  reminderSaving,
+  onUpdateReminder,
   onNavigate,
   onOpenSos,
   onLogPractice,
   onToast,
 }) => {
   const [quickMin, setQuickMin] = useState(5);
+  const deviceTzOffsetMin = -new Date().getTimezoneOffset();
+
+  const handleReminderChange = (patch: Partial<ReminderSettings>, toastMsg: string) => {
+    if (!reminder) return;
+    const next: ReminderSettings = {
+      enabled: patch.enabled ?? reminder.enabled,
+      timeLocal: patch.timeLocal ?? reminder.timeLocal,
+      tzOffsetMin: deviceTzOffsetMin,
+    };
+    onUpdateReminder(next)
+      .then(() => onToast(toastMsg))
+      .catch(() => onToast('Не удалось сохранить настройки напоминаний'));
+  };
   const lastChapter = CHAPTER_BY_ID.get(state.lastVisitedChapterId) || CHAPTERS[0];
   const progressPct = Math.round((state.completedChapters.length / CHAPTERS.length) * 100);
 
@@ -263,6 +293,116 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </p>
         )}
       </div>
+
+      {/* Мягкие ежедневные напоминания (Telegram Serverless) */}
+      {mode === 'telegram' && reminder && (
+        <div className="card" style={{ marginBottom: 18 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 12,
+              marginBottom: 12,
+            }}
+          >
+            <div>
+              <h2
+                style={{
+                  fontFamily: 'var(--font-serif)',
+                  fontSize: 20,
+                  margin: '0 0 4px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                {reminder.enabled ? (
+                  <Bell size={19} style={{ color: 'var(--sage)' }} />
+                ) : (
+                  <BellOff size={19} style={{ color: 'var(--text-muted)' }} />
+                )}
+                Мягкие ежедневные напоминания
+              </h2>
+              <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-muted)' }}>
+                {reminder.enabled
+                  ? `Бот бережно напишет раз в день около ${reminder.timeLocal} (${formatTzLabel(deviceTzOffsetMin)}).`
+                  : 'Раз в день без давления и счётчиков пропусков. Можно также настроить командой /remind.'}
+              </p>
+            </div>
+
+            <div className="m3-segmented" title="Включить или выключить напоминания">
+              <button
+                type="button"
+                disabled={reminderSaving}
+                className={!reminder.enabled ? 'active' : ''}
+                onClick={() =>
+                  reminder.enabled &&
+                  handleReminderChange({ enabled: false }, 'Напоминания выключены')
+                }
+              >
+                Выкл
+              </button>
+              <button
+                type="button"
+                disabled={reminderSaving}
+                className={reminder.enabled ? 'active' : ''}
+                onClick={() =>
+                  !reminder.enabled &&
+                  handleReminderChange(
+                    { enabled: true },
+                    `Напоминания включены на ${reminder.timeLocal}`
+                  )
+                }
+              >
+                Вкл
+              </button>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <input
+              type="time"
+              className="input"
+              style={{ width: 120, padding: '6px 10px', fontSize: 14 }}
+              value={reminder.timeLocal}
+              disabled={reminderSaving}
+              aria-label="Время напоминания"
+              onChange={(e) => {
+                const val = e.target.value;
+                if (/^\d{2}:\d{2}$/.test(val)) {
+                  handleReminderChange(
+                    { enabled: true, timeLocal: val },
+                    `Напоминания настроены на ${val}`
+                  );
+                }
+              }}
+            />
+            <div className="chip-group">
+              {['09:00', '13:00', '20:00', '21:30'].map((t) => {
+                const active = reminder.timeLocal === t;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    disabled={reminderSaving}
+                    className={`btn btn-sm ${active && reminder.enabled ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() =>
+                      handleReminderChange(
+                        { enabled: true, timeLocal: t },
+                        `Напоминания включены на ${t}`
+                      )
+                    }
+                  >
+                    {t}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Интеграция с чатом и экспорт */}
       <div className="card-soft" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>

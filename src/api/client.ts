@@ -13,6 +13,12 @@ export interface TgUserInfo {
   username: string;
 }
 
+export interface ReminderSettings {
+  enabled: boolean;
+  timeLocal: string;
+  tzOffsetMin: number;
+}
+
 export class ApiAuthError extends Error {
   code: 'unauthorized' | 'forbidden';
   constructor(code: 'unauthorized' | 'forbidden', message: string) {
@@ -43,6 +49,14 @@ function mapServerlessError(err: unknown): Error {
 }
 
 export function getDefaultClientState(): UserState {
+  const initialTheme: 'light' | 'dark' =
+    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'
+      ? 'dark'
+      : 'light';
+  const rawFont = typeof document !== 'undefined' ? document.documentElement.dataset.font : '';
+  const initialFontSize: 'sm' | 'md' | 'lg' =
+    rawFont === 'sm' || rawFont === 'md' || rawFont === 'lg' ? rawFont : 'md';
+
   return {
     version: 1,
     completedChapters: [],
@@ -60,8 +74,8 @@ export function getDefaultClientState(): UserState {
       dailyMindfulActivity: '',
     },
     settings: {
-      theme: 'light',
-      fontSize: 'md',
+      theme: initialTheme,
+      fontSize: initialFontSize,
       dailyGoalMinutes: 30,
       soundEnabled: true,
     },
@@ -75,6 +89,7 @@ export async function fetchWorkbookState(): Promise<{
   user: TgUserInfo | null;
   isOwner: boolean;
   dataDir: string | null;
+  reminder?: ReminderSettings | null;
 }> {
   if (isTelegramServerlessHost()) {
     if (!getTelegramInitData()) {
@@ -160,4 +175,20 @@ export async function downloadMarkdownExport(): Promise<'sent_to_chat' | 'downlo
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
   return 'downloaded';
+}
+
+export async function saveReminderSettings(
+  settings: ReminderSettings
+): Promise<{ ok: boolean; reminder: ReminderSettings }> {
+  if (!isTelegramServerlessHost()) {
+    throw new Error('Напоминания доступны только в Telegram Mini App.');
+  }
+  try {
+    return await callTelegramServerless<{ ok: boolean; reminder: ReminderSettings }>(
+      'setReminder',
+      settings as unknown as Record<string, unknown>
+    );
+  } catch (err) {
+    throw mapServerlessError(err);
+  }
 }

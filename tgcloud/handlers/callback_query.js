@@ -1,6 +1,13 @@
 import { api } from 'sdk';
-import { isOwner, revokeInvite, revokeUser } from '../lib/access.js';
+import { isOwner, isUserAllowed, revokeInvite, revokeUser } from '../lib/access.js';
 import { sendInvitesList, sendUsersList, setUserMenuButton } from '../lib/bot-ui.js';
+import {
+  buildReminderMenu,
+  buildReminderPayload,
+  disableReminder,
+  parseTimeLocal,
+  setReminder,
+} from '../lib/reminders.js';
 
 export default async function (cb) {
   if (!cb || !cb.from || !cb.message) return;
@@ -8,6 +15,99 @@ export default async function (cb) {
   const chatId = cb.message.chat.id;
   const messageId = cb.message.message_id;
   const data = String(cb.data || '');
+
+  if (data.startsWith('rem_')) {
+    if (!(await isUserAllowed(userId))) {
+      await api.answerCallbackQuery({
+        callback_query_id: cb.id,
+        text: 'Доступ открыт только по приглашению',
+        show_alert: true,
+      });
+      return;
+    }
+
+    if (data === 'rem_test') {
+      const payload = await buildReminderPayload(userId);
+      await api.sendMessage({ chat_id: chatId, ...payload });
+      await api.answerCallbackQuery({ callback_query_id: cb.id, text: 'Отправлено!' });
+      return;
+    }
+
+    if (data.startsWith('rem_set:')) {
+      const parsedTime = parseTimeLocal(data.slice('rem_set:'.length));
+      if (!parsedTime) {
+        await api.answerCallbackQuery({ callback_query_id: cb.id, text: 'Неверное время' });
+        return;
+      }
+      const rem = await setReminder(userId, { enabled: true, timeLocal: parsedTime });
+      await api.answerCallbackQuery({
+        callback_query_id: cb.id,
+        text: `Напоминания включены на ${parsedTime}`,
+      });
+      try {
+        await api.editMessageText({
+          chat_id: chatId,
+          message_id: messageId,
+          ...buildReminderMenu(rem),
+        });
+      } catch {
+        // ignore message not modified
+      }
+      return;
+    }
+
+    if (data === 'rem_on') {
+      const rem = await setReminder(userId, { enabled: true });
+      await api.answerCallbackQuery({
+        callback_query_id: cb.id,
+        text: `Напоминания включены (${rem.timeLocal})`,
+      });
+      try {
+        await api.editMessageText({
+          chat_id: chatId,
+          message_id: messageId,
+          ...buildReminderMenu(rem),
+        });
+      } catch {
+        // ignore message not modified
+      }
+      return;
+    }
+
+    if (data === 'rem_off') {
+      const rem = await disableReminder(userId);
+      await api.answerCallbackQuery({
+        callback_query_id: cb.id,
+        text: 'Напоминания отключены',
+      });
+      const isMenuMsg = /Напоминания (включены|выключены)/i.test(cb.message.text || '');
+      try {
+        if (isMenuMsg) {
+          await api.editMessageText({
+            chat_id: chatId,
+            message_id: messageId,
+            ...buildReminderMenu(rem),
+          });
+        } else {
+          await api.editMessageReplyMarkup({
+            chat_id: chatId,
+            message_id: messageId,
+            reply_markup: { inline_keyboard: [] },
+          });
+          await api.sendMessage({
+            chat_id: chatId,
+            text: '🔕 Ежедневные напоминания выключены. Включить обратно можно командой /remind.',
+          });
+        }
+      } catch {
+        // ignore message not modified
+      }
+      return;
+    }
+
+    await api.answerCallbackQuery({ callback_query_id: cb.id });
+    return;
+  }
 
   if (!isOwner(userId)) {
     await api.answerCallbackQuery({

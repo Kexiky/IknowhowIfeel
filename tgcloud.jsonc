@@ -12,5 +12,11 @@
         }
       }
     ]
+  },
+  "schedules": {
+    "practice-reminders": {
+      "task": "sendReminders",
+      "cron": "*/15 * * * *"
+    }
   }
 }

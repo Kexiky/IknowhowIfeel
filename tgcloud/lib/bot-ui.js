@@ -66,7 +66,7 @@ export async function notifyOwners(htmlText) {
 }
 
 export async function ensureBotCommands(force = false) {
-  const cacheKey = 'bot:commands:v1';
+  const cacheKey = 'bot:commands:v2';
   if (!force) {
     try {
       const cached = await cache.get(cacheKey);
@@ -80,6 +80,7 @@ export async function ensureBotCommands(force = false) {
     { command: 'start', description: 'Открыть рабочую тетрадь' },
     { command: 'diary', description: 'Дневник самосострадания' },
     { command: 'sos', description: 'Мне сейчас трудно (SOS)' },
+    { command: 'remind', description: 'Мягкие ежедневные напоминания' },
     { command: 'backup', description: 'Скачать все мои записи (Markdown)' },
     { command: 'help', description: 'Помощь и список команд' },
   ];

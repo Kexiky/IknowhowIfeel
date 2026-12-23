@@ -27,7 +27,18 @@ function getInitialRoute(): { view: AppView; openSos: boolean } {
 }
 
 export default function App() {
-  const { state, updateState, status, errorText, dataDir, mode, authError } = useWorkbookState();
+  const {
+    state,
+    updateState,
+    status,
+    errorText,
+    dataDir,
+    mode,
+    authError,
+    reminder,
+    reminderSaving,
+    updateReminder,
+  } = useWorkbookState();
   const [view, setView] = useState<AppView>(() => getInitialRoute().view);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sosState, setSosState] = useState<{ open: boolean; tab: SosTab }>(() => ({
@@ -52,9 +63,19 @@ export default function App() {
   }, [toast]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = state.settings.theme;
-    document.documentElement.dataset.font = state.settings.fontSize;
-    syncTelegramTheme(state.settings.theme);
+    const theme = state.settings.theme;
+    const font = state.settings.fontSize;
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.font = font;
+    document.documentElement.style.colorScheme = theme;
+    document.documentElement.style.backgroundColor = theme === 'dark' ? '#121412' : '#faf9f5';
+    try {
+      localStorage.setItem('msc_theme', theme);
+      localStorage.setItem('msc_font', font);
+    } catch {
+      // ignore storage errors
+    }
+    syncTelegramTheme(theme);
   }, [state.settings.theme, state.settings.fontSize]);
 
   const navigate = useCallback(
@@ -273,6 +294,9 @@ export default function App() {
             state={state}
             mode={mode}
             dataDir={dataDir}
+            reminder={reminder}
+            reminderSaving={reminderSaving}
+            onUpdateReminder={updateReminder}
             onNavigate={navigate}
             onOpenSos={() => setSosState({ open: true, tab: 'break' })}
             onLogPractice={handleLogPractice}

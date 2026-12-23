@@ -19,6 +19,14 @@ import {
 } from '../lib/bot-ui.js';
 import { BOT_USERNAME, WEBAPP_URL } from '../lib/config.js';
 import { buildFullMarkdownExport, utf8ToBytes } from '../lib/markdown.js';
+import {
+  buildReminderMenu,
+  disableReminder,
+  getReminder,
+  parseTimeLocal,
+  parseTzOffset,
+  setReminder,
+} from '../lib/reminders.js';
 import { loadUserState } from '../lib/state.js';
 
 export default async function (msg) {
@@ -164,6 +172,58 @@ export default async function (msg) {
     return;
   }
 
+  if (cmd === '/remind') {
+    const arg0 = (args[0] || '').toLowerCase();
+    if (!arg0) {
+      const rem = await getReminder(userId);
+      const menu = buildReminderMenu(rem);
+      await api.sendMessage({ chat_id: chatId, ...menu });
+      return;
+    }
+
+    if (arg0 === 'off' || arg0 === 'выкл' || arg0 === 'stop') {
+      const rem = await disableReminder(userId);
+      const menu = buildReminderMenu(rem);
+      await api.sendMessage({ chat_id: chatId, ...menu });
+      return;
+    }
+
+    if (arg0 === 'tz') {
+      const tz = parseTzOffset(args[1]);
+      if (tz === null) {
+        await api.sendMessage({
+          chat_id: chatId,
+          text: 'Использование: /remind tz +3 (или -5, +5:30).',
+        });
+        return;
+      }
+      const rem = await setReminder(userId, { tzOffsetMin: tz });
+      const menu = buildReminderMenu(rem);
+      await api.sendMessage({ chat_id: chatId, ...menu });
+      return;
+    }
+
+    const parsedTime = parseTimeLocal(arg0);
+    if (parsedTime) {
+      const rem = await setReminder(userId, { enabled: true, timeLocal: parsedTime });
+      const menu = buildReminderMenu(rem);
+      await api.sendMessage({ chat_id: chatId, ...menu });
+      return;
+    }
+
+    await api.sendMessage({
+      chat_id: chatId,
+      parse_mode: 'HTML',
+      text:
+        'Примеры команды:\n' +
+        '• <code>/remind</code> — открыть меню напоминаний\n' +
+        '• <code>/remind 20:00</code> — включить на 20:00\n' +
+        '• <code>/remind tz +3</code> — задать часовой пояс\n' +
+        '• <code>/remind off</code> — выключить',
+    });
+    return;
+  }
+
   if (cmd === '/backup') {
     const state = await loadUserState(userId);
     const md = buildFullMarkdownExport(state);
@@ -185,6 +245,7 @@ export default async function (msg) {
       '/start — открыть тетрадь\n' +
       '/diary — быстро открыть дневник\n' +
       '/sos — 3 шага поддержки и SOS-аптечка\n' +
+      '/remind — мягкие ежедневные напоминания\n' +
       '/backup — скачать все ваши записи (Markdown)\n';
     if (isOwner(userId)) {
       help +=

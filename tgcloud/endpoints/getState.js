@@ -1,5 +1,6 @@
 import { EndpointError } from 'sdk';
 import { isOwner, isUserAllowed, touchUser } from '../lib/access.js';
+import { getReminder } from '../lib/reminders.js';
 import { loadUserState } from '../lib/state.js';
 
 export default async function (_input, ctx) {
@@ -19,6 +20,7 @@ export default async function (_input, ctx) {
 
   await touchUser(user);
   const state = await loadUserState(user.id);
+  const rem = await getReminder(user.id);
 
   return {
     state,
@@ -31,5 +33,10 @@ export default async function (_input, ctx) {
     },
     isOwner: isOwner(user.id),
     dataDir: null,
+    reminder: {
+      enabled: rem.enabled,
+      timeLocal: rem.timeLocal,
+      tzOffsetMin: rem.tzOffsetMin,
+    },
   };
 }

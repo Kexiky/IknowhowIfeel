@@ -44,3 +44,18 @@ export const workbookStates = table('workbook_states', {
   state: json('state').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
+
+export const reminders = table(
+  'reminders',
+  {
+    userId: integer('user_id').primaryKey(),
+    enabled: boolean('enabled').notNull().default(false),
+    timeLocal: text('time_local').notNull().default('20:00'),
+    tzOffsetMin: integer('tz_offset_min').notNull().default(180),
+    lastSentDate: text('last_sent_date').notNull().default(''),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => ({
+    enabledIdx: index('idx_reminders_enabled').on(t.enabled),
+  })
+);
