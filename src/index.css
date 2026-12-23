@@ -1444,6 +1444,18 @@ code {
     bottom: calc(88px + env(safe-area-inset-bottom));
   }
 
+  .reading-progress-bar {
+    top: 64px;
+    left: 0;
+  }
+
+  .resume-pill {
+    left: 16px;
+    right: 16px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    justify-content: space-between;
+  }
+
   .input,
   .textarea {
     font-size: 16px;
@@ -1458,4 +1470,90 @@ code {
   .player-step-text {
     font-size: 18px;
   }
+}
+
+/* ==========================================================================
+   Reading Progress Bar, Resume Highlight & Floating Resume Pill
+   ========================================================================== */
+
+.reading-progress-bar {
+  position: fixed;
+  top: 0;
+  left: var(--sidebar-width);
+  right: 0;
+  height: 3px;
+  background: transparent;
+  z-index: 26;
+  pointer-events: none;
+}
+
+.reading-progress-fill {
+  height: 100%;
+  background: var(--md-sys-color-primary);
+  border-radius: 0 2px 2px 0;
+  transition: width 120ms linear;
+}
+
+.reader-block {
+  scroll-margin-top: 84px;
+  border-radius: var(--md-sys-shape-corner-md);
+  transition: background-color 0.6s ease;
+}
+
+@keyframes msc-resume-highlight {
+  0% {
+    background-color: color-mix(in srgb, var(--md-sys-color-primary-container) 60%, transparent);
+    box-shadow: inset 3px 0 0 var(--md-sys-color-primary);
+  }
+  70% {
+    background-color: color-mix(in srgb, var(--md-sys-color-primary-container) 35%, transparent);
+    box-shadow: inset 3px 0 0 var(--md-sys-color-primary);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 3px 0 0 transparent;
+  }
+}
+
+.reader-block-resumed {
+  animation: msc-resume-highlight 2.6s ease-out forwards;
+  padding-inline: 10px;
+  margin-inline: -10px;
+}
+
+.resume-pill {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-full);
+  box-shadow: var(--md-sys-elevation-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.resume-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border: none;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.resume-pill-btn:hover {
+  filter: brightness(0.96);
 }

@@ -61,6 +61,8 @@ export function getDefaultClientState(): UserState {
     version: 1,
     completedChapters: [],
     lastVisitedChapterId: 'intro',
+    lastActiveView: 'dashboard',
+    readingPositions: {},
     exercises: {},
     journal: [],
     testAttempts: [],

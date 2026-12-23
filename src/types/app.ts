@@ -70,10 +70,19 @@ export interface UserSettings {
   soundEnabled: boolean;
 }
 
+export interface ReadingPosition {
+  blockIndex: number;
+  offsetRatio: number;
+  progress: number;
+  updatedAt: string;
+}
+
 export interface UserState {
   version: number;
   completedChapters: string[];
   lastVisitedChapterId: string;
+  lastActiveView: 'dashboard' | 'chapter';
+  readingPositions: Record<string, ReadingPosition>;
   exercises: Record<string, ExerciseAttempt[]>;
   journal: JournalEntry[];
   testAttempts: TestAttempt[];

@@ -9,6 +9,11 @@ import {
   type TgUserInfo,
 } from '../api/client';
 import type { UserState } from '../types/app';
+import {
+  getLocalReadingStore,
+  mergeReadingPositions,
+  saveLocalReadingPositionsBulk,
+} from '../utils/readingPosition';
 
 export type SaveStatus = 'loading' | 'idle' | 'saving' | 'saved' | 'error';
 
@@ -21,6 +26,7 @@ export function useWorkbookState() {
   const [reminderSaving, setReminderSaving] = useState(false);
   const [authError, setAuthError] = useState<{ code: 'unauthorized' | 'forbidden'; message: string } | null>(null);
   const [status, setStatus] = useState<SaveStatus>('loading');
+  const [serverLoaded, setServerLoaded] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const loadedRef = useRef(false);
   const timerRef = useRef<number | null>(null);
@@ -31,12 +37,23 @@ export function useWorkbookState() {
     fetchWorkbookState()
       .then((res) => {
         if (!active) return;
-        const nextState =
+        const localStore = getLocalReadingStore();
+        const mergedPositions = mergeReadingPositions(
+          res.state.readingPositions,
+          localStore.positions
+        );
+        saveLocalReadingPositionsBulk(mergedPositions);
+
+        const baseState =
           res.state.updatedAt === null &&
           typeof document !== 'undefined' &&
           document.documentElement.dataset.theme === 'dark'
             ? { ...res.state, settings: { ...res.state.settings, theme: 'dark' as const } }
             : res.state;
+        const nextState: UserState = {
+          ...baseState,
+          readingPositions: mergedPositions,
+        };
         try {
           localStorage.setItem('msc_theme', nextState.settings.theme);
           localStorage.setItem('msc_font', nextState.settings.fontSize);
@@ -50,6 +67,7 @@ export function useWorkbookState() {
         setReminder(res.reminder ?? null);
         setAuthError(null);
         loadedRef.current = true;
+        setServerLoaded(true);
         setStatus('idle');
       })
       .catch((err) => {
@@ -70,6 +88,7 @@ export function useWorkbookState() {
   }, []);
 
   const flushSave = useCallback(async (nextState: UserState) => {
+    pendingStateRef.current = null;
     setStatus('saving');
     setErrorText(null);
     try {
@@ -84,6 +103,29 @@ export function useWorkbookState() {
       setErrorText('Ошибка сохранения');
     }
   }, []);
+
+  useEffect(() => {
+    const flushIfPending = () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      if (pendingStateRef.current && loadedRef.current) {
+        void flushSave(pendingStateRef.current);
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushIfPending();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flushIfPending);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flushIfPending);
+    };
+  }, [flushSave]);
 
   const updateState = useCallback(
     (updater: (prev: UserState) => UserState, immediate = false) => {
@@ -135,6 +177,7 @@ export function useWorkbookState() {
     state,
     updateState,
     status,
+    serverLoaded,
     errorText,
     dataDir,
     mode,

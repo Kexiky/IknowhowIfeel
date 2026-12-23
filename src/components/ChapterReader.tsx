@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
+  Bookmark,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -11,16 +13,23 @@ import {
 } from 'lucide-react';
 import { CHAPTERS } from '../data/chapters';
 import type { Chapter, InformalPracticeDef, MeditationDef } from '../data/types';
-import type { ExerciseAttempt, PracticeLog, SosTab, UserState } from '../types/app';
+import type { ExerciseAttempt, PracticeLog, ReadingPosition, SosTab, UserState } from '../types/app';
+import {
+  getLocalReadingPosition,
+  pickNewerPosition,
+  saveLocalReadingPosition,
+} from '../utils/readingPosition';
 import { ExerciseCard } from './ExerciseCard';
 import { renderRichText } from './RichText';
 
 interface ChapterReaderProps {
   chapter: Chapter;
   state: UserState;
+  serverLoaded: boolean;
   onNavigateChapter: (chapterId: string) => void;
   onToggleComplete: (chapterId: string) => void;
   onSaveAttempt: (exerciseId: string, attempt: ExerciseAttempt) => void;
+  onSaveReadingPosition: (chapterId: string, pos: ReadingPosition) => void;
   onUpdateAnchors: (updater: (anchors: UserState['anchors']) => UserState['anchors']) => void;
   onStartMeditation: (meditation: MeditationDef) => void;
   onLogPractice: (log: Omit<PracticeLog, 'id' | 'date'>) => void;
@@ -138,9 +147,11 @@ const InformalPracticeCard: React.FC<{
 export const ChapterReader: React.FC<ChapterReaderProps> = ({
   chapter,
   state,
+  serverLoaded,
   onNavigateChapter,
   onToggleComplete,
   onSaveAttempt,
+  onSaveReadingPosition,
   onUpdateAnchors,
   onStartMeditation,
   onLogPractice,
@@ -153,6 +164,272 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   const nextChapter = idx < CHAPTERS.length - 1 ? CHAPTERS[idx + 1] : null;
   const isCompleted = state.completedChapters.includes(chapter.id);
 
+  const articleRef = useRef<HTMLElement | null>(null);
+  const isRestoringRef = useRef(false);
+  const userHasScrolledRef = useRef(false);
+  const restoredAtRef = useRef<string>('');
+  const lastMeasuredPosRef = useRef<ReadingPosition | null>(null);
+  const dirtyForServerRef = useRef(false);
+  const lastLocalWriteMsRef = useRef(0);
+  const serverDebounceRef = useRef<number | null>(null);
+  const restoreReleaseTimerRef = useRef<number | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const bannerTimerRef = useRef<number | null>(null);
+  const saveReadingPosRef = useRef(onSaveReadingPosition);
+  saveReadingPosRef.current = onSaveReadingPosition;
+
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [resumedBlockIndex, setResumedBlockIndex] = useState<number | null>(null);
+  const [resumeBanner, setResumeBanner] = useState<{ progress: number } | null>(null);
+
+  const clearTimers = useCallback(() => {
+    if (restoreReleaseTimerRef.current !== null) {
+      window.clearTimeout(restoreReleaseTimerRef.current);
+      restoreReleaseTimerRef.current = null;
+    }
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = null;
+    }
+    if (bannerTimerRef.current !== null) {
+      window.clearTimeout(bannerTimerRef.current);
+      bannerTimerRef.current = null;
+    }
+  }, []);
+
+  const restoreToPosition = useCallback(
+    (savedPos: ReadingPosition) => {
+      const article = articleRef.current;
+      if (!article) return;
+
+      isRestoringRef.current = true;
+      restoredAtRef.current = savedPos.updatedAt;
+      setScrollProgress(savedPos.progress);
+
+      const anchorY = window.innerWidth <= 900 ? 80 : 28;
+      const targetEl = article.querySelector<HTMLElement>(
+        `[data-block-index="${savedPos.blockIndex}"]`
+      );
+      let targetY = 0;
+      if (targetEl) {
+        const rect = targetEl.getBoundingClientRect();
+        targetY = Math.max(0, window.scrollY + rect.top - anchorY + savedPos.offsetRatio * rect.height);
+      } else {
+        const maxScroll = Math.max(
+          0,
+          document.documentElement.scrollHeight - window.innerHeight
+        );
+        targetY = Math.round((savedPos.progress / 100) * maxScroll);
+      }
+
+      window.scrollTo({ top: targetY, behavior: 'auto' });
+
+      setResumedBlockIndex(savedPos.blockIndex);
+      setResumeBanner({ progress: savedPos.progress });
+
+      if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = window.setTimeout(() => {
+        setResumedBlockIndex(null);
+      }, 2600);
+
+      if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
+      bannerTimerRef.current = window.setTimeout(() => {
+        setResumeBanner(null);
+      }, 5200);
+
+      if (restoreReleaseTimerRef.current !== null) window.clearTimeout(restoreReleaseTimerRef.current);
+      restoreReleaseTimerRef.current = window.setTimeout(() => {
+        isRestoringRef.current = false;
+      }, 350);
+    },
+    []
+  );
+
+  // Restore saved position when switching chapters
+  useEffect(() => {
+    userHasScrolledRef.current = false;
+    dirtyForServerRef.current = false;
+    lastMeasuredPosRef.current = null;
+    restoredAtRef.current = '';
+    setResumedBlockIndex(null);
+    setResumeBanner(null);
+
+    const savedPos = pickNewerPosition(
+      state.readingPositions?.[chapter.id],
+      getLocalReadingPosition(chapter.id)
+    );
+    const shouldRestore =
+      savedPos && (savedPos.blockIndex > 0 || savedPos.offsetRatio > 0.05 || savedPos.progress > 2);
+
+    let raf1 = 0;
+    let raf2 = 0;
+
+    if (shouldRestore && savedPos) {
+      raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          restoreToPosition(savedPos);
+        });
+      });
+    } else {
+      isRestoringRef.current = true;
+      setScrollProgress(0);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      restoreReleaseTimerRef.current = window.setTimeout(() => {
+        isRestoringRef.current = false;
+      }, 150);
+    }
+
+    return () => {
+      if (raf1) window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+      clearTimers();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapter.id]);
+
+  // If server finishes loading with a newer position before the user scrolls, jump to it
+  useEffect(() => {
+    if (!serverLoaded || userHasScrolledRef.current) return;
+    const serverPos = state.readingPositions?.[chapter.id];
+    if (!serverPos) return;
+    const shouldRestore =
+      serverPos.blockIndex > 0 || serverPos.offsetRatio > 0.05 || serverPos.progress > 2;
+    if (!shouldRestore) return;
+
+    const localMs = restoredAtRef.current ? Date.parse(restoredAtRef.current) || 0 : 0;
+    const serverMs = Date.parse(serverPos.updatedAt) || 0;
+    if (serverMs > localMs) {
+      const raf = window.requestAnimationFrame(() => {
+        restoreToPosition(serverPos);
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverLoaded, chapter.id]);
+
+  // Track reading position on scroll and persist locally + to server
+  useEffect(() => {
+    const chapterId = chapter.id;
+    let scrollRaf = 0;
+
+    const flushServerPos = () => {
+      if (serverDebounceRef.current !== null) {
+        window.clearTimeout(serverDebounceRef.current);
+        serverDebounceRef.current = null;
+      }
+      if (dirtyForServerRef.current && lastMeasuredPosRef.current) {
+        dirtyForServerRef.current = false;
+        saveLocalReadingPosition(chapterId, lastMeasuredPosRef.current);
+        saveReadingPosRef.current(chapterId, lastMeasuredPosRef.current);
+      }
+    };
+
+    const measurePosition = () => {
+      const article = articleRef.current;
+      if (!article) return;
+
+      const anchorY = window.innerWidth <= 900 ? 80 : 28;
+      const blocks = article.querySelectorAll<HTMLElement>('[data-block-index]');
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const rawPct = maxScroll > 0 ? Math.round((window.scrollY / maxScroll) * 100) : 0;
+      const progress = Math.max(0, Math.min(100, rawPct));
+      setScrollProgress(progress);
+
+      let activeBlockIndex = 0;
+      let offsetRatio = 0;
+
+      if (window.scrollY <= 8) {
+        activeBlockIndex = 0;
+        offsetRatio = 0;
+      } else {
+        for (let i = 0; i < blocks.length; i += 1) {
+          const el = blocks[i];
+          const rect = el.getBoundingClientRect();
+          if (rect.bottom > anchorY + 20) {
+            activeBlockIndex = Number(el.dataset.blockIndex || 0);
+            if (rect.top < anchorY && rect.height > 0) {
+              offsetRatio = Math.max(0, Math.min(0.95, (anchorY - rect.top) / rect.height));
+            } else {
+              offsetRatio = 0;
+            }
+            break;
+          }
+          if (i === blocks.length - 1) {
+            activeBlockIndex = Number(el.dataset.blockIndex || 0);
+            offsetRatio = 0;
+          }
+        }
+      }
+
+      const pos: ReadingPosition = {
+        blockIndex: activeBlockIndex,
+        offsetRatio: Number(offsetRatio.toFixed(3)),
+        progress,
+        updatedAt: new Date().toISOString(),
+      };
+      lastMeasuredPosRef.current = pos;
+      dirtyForServerRef.current = true;
+
+      const now = Date.now();
+      if (now - lastLocalWriteMsRef.current >= 250) {
+        lastLocalWriteMsRef.current = now;
+        saveLocalReadingPosition(chapterId, pos);
+      }
+
+      if (serverDebounceRef.current !== null) {
+        window.clearTimeout(serverDebounceRef.current);
+      }
+      serverDebounceRef.current = window.setTimeout(() => {
+        flushServerPos();
+      }, 1200);
+    };
+
+    const onScroll = () => {
+      if (isRestoringRef.current) return;
+      userHasScrolledRef.current = true;
+      if (scrollRaf) return;
+      scrollRaf = window.requestAnimationFrame(() => {
+        scrollRaf = 0;
+        measurePosition();
+      });
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushServerPos();
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flushServerPos);
+
+    return () => {
+      if (scrollRaf) window.cancelAnimationFrame(scrollRaf);
+      window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flushServerPos);
+      flushServerPos();
+    };
+  }, [chapter.id]);
+
+  const handleJumpToStart = useCallback(() => {
+    setResumeBanner(null);
+    setResumedBlockIndex(null);
+    setScrollProgress(0);
+    const resetPos: ReadingPosition = {
+      blockIndex: 0,
+      offsetRatio: 0,
+      progress: 0,
+      updatedAt: new Date().toISOString(),
+    };
+    saveLocalReadingPosition(chapter.id, resetPos);
+    lastMeasuredPosRef.current = resetPos;
+    dirtyForServerRef.current = false;
+    onSaveReadingPosition(chapter.id, resetPos);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [chapter.id, onSaveReadingPosition]);
+
   const handleQuickAction = (target: NonNullable<InformalPracticeDef['quickAction']>['target']) => {
     if (target === 'journal') onNavigateView('journal');
     else if (target === 'anchors' || target === 'vow' || target === 'daily-care') onNavigateView('anchors');
@@ -162,7 +439,12 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   };
 
   return (
-    <article className="reader-container">
+    <>
+      <div className="reading-progress-bar" aria-hidden="true">
+        <div className="reading-progress-fill" style={{ width: `${scrollProgress}%` }} />
+      </div>
+
+      <article ref={articleRef} className="reader-container">
       <div className="chapter-meta">
         {chapter.number !== null && <span className="badge badge-sage">Глава {chapter.number}</span>}
         <span style={{ fontSize: 13, color: 'var(--text-soft)' }}>стр. {chapter.pdfPages}</span>
@@ -177,21 +459,20 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
 
       <div className="prose">
         {chapter.blocks.map((block, i) => {
+          let content: React.ReactNode = null;
           if (block.type === 'heading') {
-            return block.level === 3 ? <h3 key={i}>{block.text}</h3> : <h2 key={i}>{block.text}</h2>;
-          }
-          if (block.type === 'paragraph') {
-            return <p key={i}>{renderRichText(block.text)}</p>;
-          }
-          if (block.type === 'quote') {
+            content = block.level === 3 ? <h3>{block.text}</h3> : <h2>{block.text}</h2>;
+          } else if (block.type === 'paragraph') {
+            content = <p>{renderRichText(block.text)}</p>;
+          } else if (block.type === 'quote') {
             const cls =
               block.variant === 'formula'
                 ? 'quote-formula'
                 : block.variant === 'highlight'
                 ? 'quote-highlight'
                 : 'quote-epigraph';
-            return (
-              <blockquote key={i} className={cls}>
+            content = (
+              <blockquote className={cls}>
                 <div>{renderRichText(block.text)}</div>
                 {block.author && (
                   <footer style={{ marginTop: 6, fontSize: 14, fontStyle: 'normal', color: 'var(--text-soft)' }}>
@@ -200,35 +481,32 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                 )}
               </blockquote>
             );
-          }
-          if (block.type === 'story') {
-            return (
-              <div key={i} className="story-box">
+          } else if (block.type === 'story') {
+            content = (
+              <div className="story-box">
                 {block.paragraphs.map((p, j) => (
                   <p key={j}>{renderRichText(p)}</p>
                 ))}
               </div>
             );
-          }
-          if (block.type === 'list') {
+          } else if (block.type === 'list') {
             const Tag = block.ordered ? 'ol' : 'ul';
-            return (
-              <Tag key={i}>
+            content = (
+              <Tag>
                 {block.items.map((item, j) => (
                   <li key={j}>{renderRichText(item)}</li>
                 ))}
               </Tag>
             );
-          }
-          if (block.type === 'callout') {
+          } else if (block.type === 'callout') {
             const toneClass =
               block.tone === 'safety'
                 ? 'callout-safety'
                 : block.tone === 'warm'
                 ? 'callout-warm'
                 : 'callout-info';
-            return (
-              <div key={i} className={`callout ${toneClass}`}>
+            content = (
+              <div className={`callout ${toneClass}`}>
                 {block.title && (
                   <div className="callout-title">
                     {block.tone === 'safety' && <AlertTriangle size={16} />}
@@ -238,10 +516,9 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                 <div>{renderRichText(block.text)}</div>
               </div>
             );
-          }
-          if (block.type === 'table') {
-            return (
-              <div key={i} className="data-table-wrap">
+          } else if (block.type === 'table') {
+            content = (
+              <div className="data-table-wrap">
                 <table className="data-table">
                   {block.data.caption && <caption>{block.data.caption}</caption>}
                   <thead>
@@ -277,12 +554,10 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                 </table>
               </div>
             );
-          }
-          if (block.type === 'diagram') {
-            return <ThreeElementsDiagram key={i} />;
-          }
-          if (block.type === 'exercise') {
-            return (
+          } else if (block.type === 'diagram') {
+            content = <ThreeElementsDiagram />;
+          } else if (block.type === 'exercise') {
+            content = (
               <ExerciseCard
                 key={block.data.id}
                 chapterId={chapter.id}
@@ -295,11 +570,10 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                 onToast={onToast}
               />
             );
-          }
-          if (block.type === 'meditation') {
+          } else if (block.type === 'meditation') {
             const med = block.data;
-            return (
-              <div key={med.id} className="practice-card meditation" id={med.id}>
+            content = (
+              <div className="practice-card meditation" id={med.id}>
                 <div className="practice-card-header">
                   <div>
                     <span className="badge badge-slate">Медитация · {med.defaultMinutes} мин</span>
@@ -331,9 +605,8 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                 </details>
               </div>
             );
-          }
-          if (block.type === 'informal') {
-            return (
+          } else if (block.type === 'informal') {
+            content = (
               <InformalPracticeCard
                 key={block.data.id}
                 practice={block.data}
@@ -349,7 +622,16 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
               />
             );
           }
-          return null;
+          if (!content) return null;
+          return (
+            <div
+              key={`${chapter.id}-${i}`}
+              data-block-index={i}
+              className={`reader-block${resumedBlockIndex === i ? ' reader-block-resumed' : ''}`}
+            >
+              {content}
+            </div>
+          );
         })}
       </div>
 
@@ -385,6 +667,17 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
           )}
         </div>
       </footer>
-    </article>
+      </article>
+
+      {resumeBanner && (
+        <div className="resume-pill" role="status">
+          <Bookmark size={14} style={{ color: 'var(--md-sys-color-primary)', flexShrink: 0 }} />
+          <span>Продолжаем с места остановки · {resumeBanner.progress}%</span>
+          <button type="button" className="resume-pill-btn" onClick={handleJumpToStart}>
+            <ArrowUp size={13} /> В начало
+          </button>
+        </div>
+      )}
+    </>
   );
 };

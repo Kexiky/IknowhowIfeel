@@ -1,10 +1,20 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, LifeBuoy, Lock, Menu } from 'lucide-react';
 import { CHAPTER_BY_ID, CHAPTERS } from './data/chapters';
 import type { MeditationDef } from './data/types';
 import { useWorkbookState } from './hooks/useWorkbookState';
 import { initTelegramWebApp, syncTelegramTheme } from './utils/telegram';
-import type { AppView, ExerciseAttempt, JournalEntry, PracticeLog, SosTab, TestAttempt, UserState } from './types/app';
+import { getLocalReadingStore, saveLocalActiveView } from './utils/readingPosition';
+import type {
+  AppView,
+  ExerciseAttempt,
+  JournalEntry,
+  PracticeLog,
+  ReadingPosition,
+  SosTab,
+  TestAttempt,
+  UserState,
+} from './types/app';
 import { Sidebar } from './components/Sidebar';
 import { Dashboard } from './components/Dashboard';
 import { ChapterReader } from './components/ChapterReader';
@@ -16,14 +26,23 @@ import { MeditationPlayer } from './components/MeditationPlayer';
 import { SosModal } from './components/SosModal';
 import { BottomNav } from './components/BottomNav';
 
-function getInitialRoute(): { view: AppView; openSos: boolean } {
+function getInitialRoute(): { view: AppView; openSos: boolean; hasExplicitHash: boolean } {
   const hash = (window.location.hash || '').replace(/^#\/?/, '').toLowerCase();
-  if (hash === 'journal' || hash === 'diary') return { view: { kind: 'journal' }, openSos: false };
-  if (hash === 'test' || hash === 'scale') return { view: { kind: 'test' }, openSos: false };
-  if (hash === 'practices') return { view: { kind: 'practices' }, openSos: false };
-  if (hash === 'anchors') return { view: { kind: 'anchors' }, openSos: false };
-  if (hash === 'sos') return { view: { kind: 'dashboard' }, openSos: true };
-  return { view: { kind: 'dashboard' }, openSos: false };
+  if (hash === 'journal' || hash === 'diary') return { view: { kind: 'journal' }, openSos: false, hasExplicitHash: true };
+  if (hash === 'test' || hash === 'scale') return { view: { kind: 'test' }, openSos: false, hasExplicitHash: true };
+  if (hash === 'practices') return { view: { kind: 'practices' }, openSos: false, hasExplicitHash: true };
+  if (hash === 'anchors') return { view: { kind: 'anchors' }, openSos: false, hasExplicitHash: true };
+  if (hash === 'sos') return { view: { kind: 'dashboard' }, openSos: true, hasExplicitHash: true };
+
+  const localStore = getLocalReadingStore();
+  if (localStore.lastActiveView === 'chapter' && CHAPTER_BY_ID.has(localStore.lastChapterId)) {
+    return {
+      view: { kind: 'chapter', chapterId: localStore.lastChapterId },
+      openSos: false,
+      hasExplicitHash: false,
+    };
+  }
+  return { view: { kind: 'dashboard' }, openSos: false, hasExplicitHash: false };
 }
 
 export default function App() {
@@ -31,6 +50,7 @@ export default function App() {
     state,
     updateState,
     status,
+    serverLoaded,
     errorText,
     dataDir,
     mode,
@@ -39,10 +59,13 @@ export default function App() {
     reminderSaving,
     updateReminder,
   } = useWorkbookState();
-  const [view, setView] = useState<AppView>(() => getInitialRoute().view);
+  const initialRouteRef = useRef(getInitialRoute());
+  const userNavigatedRef = useRef(false);
+  const autoResumedFromServerRef = useRef(false);
+  const [view, setView] = useState<AppView>(() => initialRouteRef.current.view);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sosState, setSosState] = useState<{ open: boolean; tab: SosTab }>(() => ({
-    open: getInitialRoute().openSos,
+    open: initialRouteRef.current.openSos,
     tab: 'break',
   }));
   const [activeMeditation, setActiveMeditation] = useState<MeditationDef | null>(null);
@@ -78,16 +101,61 @@ export default function App() {
     syncTelegramTheme(theme);
   }, [state.settings.theme, state.settings.fontSize]);
 
+  useEffect(() => {
+    if (
+      !serverLoaded ||
+      autoResumedFromServerRef.current ||
+      userNavigatedRef.current ||
+      initialRouteRef.current.hasExplicitHash
+    ) {
+      return;
+    }
+    autoResumedFromServerRef.current = true;
+    const localStore = getLocalReadingStore();
+    if (
+      !localStore.lastViewUpdatedAt &&
+      state.lastActiveView === 'chapter' &&
+      CHAPTER_BY_ID.has(state.lastVisitedChapterId)
+    ) {
+      saveLocalActiveView('chapter', state.lastVisitedChapterId);
+      setView({ kind: 'chapter', chapterId: state.lastVisitedChapterId });
+    }
+  }, [serverLoaded, state.lastActiveView, state.lastVisitedChapterId]);
+
   const navigate = useCallback(
     (next: AppView) => {
+      userNavigatedRef.current = true;
       setView(next);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
       if (next.kind === 'chapter') {
+        saveLocalActiveView('chapter', next.chapterId);
         updateState((prev) => ({
           ...prev,
           lastVisitedChapterId: next.chapterId,
+          lastActiveView: 'chapter',
         }));
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (next.kind === 'dashboard') {
+          saveLocalActiveView('dashboard');
+          updateState((prev) => ({
+            ...prev,
+            lastActiveView: 'dashboard',
+          }));
+        }
       }
+    },
+    [updateState]
+  );
+
+  const handleSaveReadingPosition = useCallback(
+    (chapterId: string, pos: ReadingPosition) => {
+      updateState((prev) => ({
+        ...prev,
+        readingPositions: {
+          ...prev.readingPositions,
+          [chapterId]: pos,
+        },
+      }));
     },
     [updateState]
   );
@@ -308,9 +376,11 @@ export default function App() {
           <ChapterReader
             chapter={currentChapter}
             state={state}
+            serverLoaded={serverLoaded}
             onNavigateChapter={(chapterId) => navigate({ kind: 'chapter', chapterId })}
             onToggleComplete={handleToggleComplete}
             onSaveAttempt={handleSaveExerciseAttempt}
+            onSaveReadingPosition={handleSaveReadingPosition}
             onUpdateAnchors={handleUpdateAnchors}
             onStartMeditation={(med) => setActiveMeditation(med)}
             onLogPractice={handleLogPractice}

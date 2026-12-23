@@ -72,6 +72,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       .catch(() => onToast('Не удалось сохранить настройки напоминаний'));
   };
   const lastChapter = CHAPTER_BY_ID.get(state.lastVisitedChapterId) || CHAPTERS[0];
+  const lastPos = state.readingPositions?.[lastChapter.id];
   const progressPct = Math.round((state.completedChapters.length / CHAPTERS.length) * 100);
 
   const todayStr = getTodayDateStr();
@@ -110,6 +111,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </h2>
             <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-muted)' }}>
               Страницы оригинала: {lastChapter.pdfPages}
+              {lastPos && lastPos.progress > 2 ? ` · Остановились на ${lastPos.progress}%` : ''}
             </p>
             <div style={{ marginTop: 14, height: 6, borderRadius: 99, background: 'var(--bg-soft)', overflow: 'hidden' }}>
               <div style={{ width: `${progressPct}%`, height: '100%', background: 'var(--sage)', transition: 'width 0.3s ease' }} />
