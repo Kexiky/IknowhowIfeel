@@ -1,5 +1,10 @@
 import type { UserState } from '../types/app';
-import { getTelegramInitData } from '../utils/telegram';
+import {
+  callTelegramServerless,
+  getTelegramInitData,
+  isTelegramServerlessHost,
+  type TgServerlessError,
+} from '../utils/telegram';
 
 export interface TgUserInfo {
   id: number;
@@ -23,6 +28,18 @@ function buildHeaders(extra?: Record<string, string>): Record<string, string> {
     headers['X-Telegram-Init-Data'] = initData;
   }
   return headers;
+}
+
+function mapServerlessError(err: unknown): Error {
+  const e = (err || {}) as TgServerlessError;
+  const paramCode = e?.parameters?.code;
+  if (e?.type === 'UNAUTHORIZED' || paramCode === 'unauthorized') {
+    return new ApiAuthError('unauthorized', e?.message || 'Откройте рабочую тетрадь через Telegram-бота.');
+  }
+  if (paramCode === 'forbidden') {
+    return new ApiAuthError('forbidden', e?.message || 'Доступ открыт только по приглашению.');
+  }
+  return new Error(e?.message || 'Ошибка Telegram Serverless');
 }
 
 export function getDefaultClientState(): UserState {
@@ -59,6 +76,17 @@ export async function fetchWorkbookState(): Promise<{
   isOwner: boolean;
   dataDir: string | null;
 }> {
+  if (isTelegramServerlessHost()) {
+    if (!getTelegramInitData()) {
+      throw new ApiAuthError('unauthorized', 'Откройте рабочую тетрадь через Telegram-бота.');
+    }
+    try {
+      return await callTelegramServerless('getState', {});
+    } catch (err) {
+      throw mapServerlessError(err);
+    }
+  }
+
   const res = await fetch('/api/state', {
     cache: 'no-store',
     headers: buildHeaders(),
@@ -78,6 +106,14 @@ export async function fetchWorkbookState(): Promise<{
 }
 
 export async function saveWorkbookState(state: UserState): Promise<{ savedAt: string }> {
+  if (isTelegramServerlessHost()) {
+    try {
+      return await callTelegramServerless<{ savedAt: string }>('saveState', { state });
+    } catch (err) {
+      throw mapServerlessError(err);
+    }
+  }
+
   const res = await fetch('/api/state', {
     method: 'PUT',
     headers: buildHeaders({ 'Content-Type': 'application/json' }),
@@ -97,7 +133,16 @@ export async function saveWorkbookState(state: UserState): Promise<{ savedAt: st
   return res.json();
 }
 
-export async function downloadMarkdownExport(): Promise<void> {
+export async function downloadMarkdownExport(): Promise<'sent_to_chat' | 'downloaded'> {
+  if (isTelegramServerlessHost()) {
+    try {
+      await callTelegramServerless('exportMarkdown', { sendToChat: true });
+      return 'sent_to_chat';
+    } catch (err) {
+      throw mapServerlessError(err);
+    }
+  }
+
   const res = await fetch('/api/export/markdown', {
     cache: 'no-store',
     headers: buildHeaders(),
@@ -114,4 +159,5 @@ export async function downloadMarkdownExport(): Promise<void> {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+  return 'downloaded';
 }

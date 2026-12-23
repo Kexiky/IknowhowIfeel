@@ -274,7 +274,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
             {mode === 'telegram' ? (
               <>
-                Ваши записи приватно сохраняются на сервере. Вы можете скачать полный Markdown-файл командой <code>/backup</code> в чате бота или кнопкой справа.
+                Ваши записи приватно сохраняются в облачной базе Telegram Serverless. Вы можете получить полный Markdown-файл командой <code>/backup</code> в чате бота или кнопкой справа.
               </>
             ) : (
               <>
@@ -287,7 +287,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
           className="btn btn-secondary btn-sm"
           onClick={() => {
             downloadMarkdownExport()
-              .then(() => onToast('Markdown-файл скачан'))
+              .then((result) =>
+                onToast(
+                  result === 'sent_to_chat'
+                    ? 'Markdown-файл отправлен вам в чат бота'
+                    : 'Markdown-файл скачан'
+                )
+              )
               .catch(() => onToast('Не удалось скачать экспорт'));
           }}
         >

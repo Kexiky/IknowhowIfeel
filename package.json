@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "start": "node server.mjs",
-    "preview": "node server.mjs"
+    "preview": "node server.mjs",
+    "deploy": "npm run build && tgcloud push"
   },
   "dependencies": {
     "lucide-react": "^0.469.0",
@@ -15,6 +16,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@tgcloud/cli": "^0.3.0",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",

@@ -1,6 +1,7 @@
 node_modules/
 dist/
 user-data/
+.tgcloud/
 .env
 .env.*
 !.env.example

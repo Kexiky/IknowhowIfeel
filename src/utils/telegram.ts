@@ -1,3 +1,9 @@
+export interface TgServerlessError {
+  type?: string;
+  message?: string;
+  parameters?: Record<string, unknown>;
+}
+
 interface TgWebApp {
   initData?: string;
   initDataUnsafe?: {
@@ -7,6 +13,13 @@ interface TgWebApp {
       last_name?: string;
       username?: string;
     };
+  };
+  Serverless?: {
+    call?: (
+      endpointName: string,
+      input: Record<string, unknown>,
+      callback: (err: TgServerlessError | null, result?: unknown) => void
+    ) => void;
   };
   ready?: () => void;
   expand?: () => void;
@@ -26,6 +39,43 @@ export function getTelegramInitData(): string {
 
 export function isInTelegram(): boolean {
   return Boolean(getTelegramInitData());
+}
+
+export function isTelegramServerlessHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.hostname.endsWith('.tgcloud.ai');
+}
+
+export function callTelegramServerless<T>(
+  endpointName: string,
+  input: Record<string, unknown> = {}
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const wa = getWebApp();
+    const callFn = wa?.Serverless?.call;
+    if (typeof callFn !== 'function') {
+      reject({
+        type: 'UNAVAILABLE',
+        message: 'Обновите приложение Telegram до последней версии.',
+      } satisfies TgServerlessError);
+      return;
+    }
+
+    try {
+      callFn(endpointName, input, (err, result) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+        resolve(result as T);
+      });
+    } catch (err) {
+      reject({
+        type: 'UNAVAILABLE',
+        message: err instanceof Error ? err.message : 'Не удалось вызвать Telegram Serverless.',
+      } satisfies TgServerlessError);
+    }
+  });
 }
 
 export function initTelegramWebApp(): void {
