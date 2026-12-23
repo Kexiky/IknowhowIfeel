@@ -1,0 +1,32 @@
+services:
+  compassion:
+    build: .
+    container_name: compassion-workbook
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    env_file:
+      - .env
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      DATA_DIR: "/app/data"
+    volumes:
+      - compassion_data:/app/data
+    expose:
+      - "8080"
+
+volumes:
+  compassion_data:
