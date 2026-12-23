@@ -15,17 +15,54 @@ export function formatUserLabel(u) {
   return [name, handle].filter(Boolean).join(' ') || `ID ${u.id}`;
 }
 
-export function buildAppButtons() {
+export function buildInviteShareUrl(inviteUrl) {
+  const text = 'Приглашаю в интерактивную рабочую тетрадь «Осознанное самосострадание» 🌿';
+  return `https://t.me/share/url?url=${encodeURIComponent(inviteUrl)}&text=${encodeURIComponent(text)}`;
+}
+
+export function buildAppButtons(owner = false) {
   if (!WEBAPP_URL) return undefined;
-  return {
-    inline_keyboard: [
-      [{ text: '📖 Открыть рабочую тетрадь', web_app: { url: WEBAPP_URL } }],
-      [
-        { text: '✍️ Дневник', web_app: { url: `${WEBAPP_URL}/#journal` } },
-        { text: '🆘 SOS', web_app: { url: `${WEBAPP_URL}/#sos` } },
-      ],
+  const rows = [
+    [{ text: '📖 Открыть рабочую тетрадь', web_app: { url: WEBAPP_URL } }],
+    [
+      { text: '✍️ Дневник', web_app: { url: `${WEBAPP_URL}/#journal` } },
+      { text: '🆘 SOS', web_app: { url: `${WEBAPP_URL}/#sos` } },
     ],
-  };
+  ];
+  if (owner) {
+    rows.push([
+      { text: '🔑 Пригласить друга', callback_data: 'adm_quick_inv' },
+      { text: '👑 Доступ', web_app: { url: `${WEBAPP_URL}/#admin` } },
+    ]);
+  }
+  return { inline_keyboard: rows };
+}
+
+export async function sendCreatedInviteMessage(chatId, invite) {
+  const link = BOT_USERNAME
+    ? `https://t.me/${BOT_USERNAME}?start=inv_${invite.code}`
+    : `inv_${invite.code}`;
+  const exp = new Date(invite.expiresAt).toLocaleDateString('ru-RU');
+  const reply_markup = BOT_USERNAME
+    ? {
+        inline_keyboard: [
+          [{ text: '📤 Отправить другу', url: buildInviteShareUrl(link) }],
+          [{ text: '🗑 Отозвать ссылку', callback_data: `rev_inv:${invite.code}` }],
+        ],
+      }
+    : undefined;
+
+  await api.sendMessage({
+    chat_id: chatId,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+    text:
+      `🔗 <b>Инвайт-ссылка создана</b>\n` +
+      (invite.label ? `Метка: <i>${escapeHtml(invite.label)}</i>\n` : '') +
+      `Лимит использований: <b>${invite.maxUses}</b> · действует до <b>${exp}</b>\n\n` +
+      `${link}`,
+    reply_markup,
+  });
 }
 
 export async function setUserMenuButton(chatId, allowed) {

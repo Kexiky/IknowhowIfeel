@@ -19,6 +19,36 @@ export interface ReminderSettings {
   tzOffsetMin: number;
 }
 
+export interface AdminInvite {
+  code: string;
+  createdBy: number;
+  createdAt: string;
+  expiresAt: string;
+  maxUses: number;
+  uses: number;
+  label: string;
+  revoked: boolean;
+}
+
+export interface AdminUser {
+  id: number;
+  first_name: string;
+  last_name: string;
+  username: string;
+  inviteLabel: string;
+  joinedAt: string;
+  isOwner: boolean;
+}
+
+export interface AdminAccessResponse {
+  ok: boolean;
+  botUsername: string;
+  invites: AdminInvite[];
+  users: AdminUser[];
+  invite?: AdminInvite;
+  inviteUrl?: string;
+}
+
 export class ApiAuthError extends Error {
   code: 'unauthorized' | 'forbidden';
   constructor(code: 'unauthorized' | 'forbidden', message: string) {
@@ -193,4 +223,35 @@ export async function saveReminderSettings(
   } catch (err) {
     throw mapServerlessError(err);
   }
+}
+
+async function callAdminAccess(input: Record<string, unknown>): Promise<AdminAccessResponse> {
+  if (!isTelegramServerlessHost()) {
+    throw new Error('Панель управления доступом работает в Telegram Mini App.');
+  }
+  try {
+    return await callTelegramServerless<AdminAccessResponse>('adminAccess', input);
+  } catch (err) {
+    throw mapServerlessError(err);
+  }
+}
+
+export function fetchAdminAccess(): Promise<AdminAccessResponse> {
+  return callAdminAccess({ action: 'list' });
+}
+
+export function createAdminInvite(params: {
+  label?: string;
+  maxUses?: number;
+  expiresInDays?: number;
+}): Promise<AdminAccessResponse> {
+  return callAdminAccess({ action: 'createInvite', ...params });
+}
+
+export function revokeAdminInvite(code: string): Promise<AdminAccessResponse> {
+  return callAdminAccess({ action: 'revokeInvite', code });
+}
+
+export function revokeAdminUser(targetUserId: number): Promise<AdminAccessResponse> {
+  return callAdminAccess({ action: 'revokeUser', targetUserId });
 }

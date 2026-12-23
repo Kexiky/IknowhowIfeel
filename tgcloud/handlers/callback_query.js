@@ -1,6 +1,12 @@
 import { api } from 'sdk';
 import { isOwner, isUserAllowed, revokeInvite, revokeUser } from '../lib/access.js';
-import { sendInvitesList, sendUsersList, setUserMenuButton } from '../lib/bot-ui.js';
+import {
+  sendCreatedInviteMessage,
+  sendInvitesList,
+  sendUsersList,
+  setUserMenuButton,
+} from '../lib/bot-ui.js';
+import { createInvite } from '../lib/access.js';
 import {
   buildReminderMenu,
   buildReminderPayload,
@@ -115,6 +121,21 @@ export default async function (cb) {
       text: 'Доступно только владельцу',
       show_alert: true,
     });
+    return;
+  }
+
+  if (data === 'adm_quick_inv') {
+    const invite = await createInvite({
+      createdBy: userId,
+      maxUses: 1,
+      label: '',
+      expiresInDays: 7,
+    });
+    await api.answerCallbackQuery({
+      callback_query_id: cb.id,
+      text: 'Инвайт-ссылка создана!',
+    });
+    await sendCreatedInviteMessage(chatId, invite);
     return;
   }
 

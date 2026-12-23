@@ -13,11 +13,12 @@ import {
   escapeHtml,
   formatUserLabel,
   notifyOwners,
+  sendCreatedInviteMessage,
   sendInvitesList,
   sendUsersList,
   setUserMenuButton,
 } from '../lib/bot-ui.js';
-import { BOT_USERNAME, WEBAPP_URL } from '../lib/config.js';
+import { WEBAPP_URL } from '../lib/config.js';
 import { buildFullMarkdownExport, utf8ToBytes } from '../lib/markdown.js';
 import {
   buildReminderMenu,
@@ -68,7 +69,7 @@ export default async function (msg) {
         await api.sendMessage({
           chat_id: chatId,
           text: 'У вас уже есть доступ к рабочей тетради «Осознанное самосострадание». Нажмите кнопку ниже, чтобы продолжить.',
-          reply_markup: buildAppButtons(),
+          reply_markup: buildAppButtons(isOwner(userId)),
         });
         return;
       }
@@ -112,7 +113,7 @@ export default async function (msg) {
         text:
           '🌿 Здравствуйте! Это интерактивная рабочая тетрадь «Осознанное самосострадание» (К. Нефф, К. Гермер).\n\n' +
           'Здесь доступны все 24 главы, дневник самосострадания, тест с динамикой, плеер медитаций и SOS-аптечка.',
-        reply_markup: buildAppButtons(),
+        reply_markup: buildAppButtons(isOwner(userId)),
       });
     } else {
       await api.sendMessage({
@@ -289,20 +290,7 @@ export default async function (msg) {
     }
 
     const invite = await createInvite({ createdBy: userId, maxUses, label, expiresInDays: 7 });
-    const link = BOT_USERNAME
-      ? `https://t.me/${BOT_USERNAME}?start=inv_${invite.code}`
-      : `inv_${invite.code}`;
-    const exp = new Date(invite.expiresAt).toLocaleDateString('ru-RU');
-    await api.sendMessage({
-      chat_id: chatId,
-      parse_mode: 'HTML',
-      disable_web_page_preview: true,
-      text:
-        `🔗 <b>Инвайт-ссылка создана</b>\n` +
-        (invite.label ? `Метка: <i>${escapeHtml(invite.label)}</i>\n` : '') +
-        `Лимит использований: <b>${invite.maxUses}</b> · действует до <b>${exp}</b>\n\n` +
-        `${link}`,
-    });
+    await sendCreatedInviteMessage(chatId, invite);
     return;
   }
 

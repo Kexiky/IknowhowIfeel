@@ -11,6 +11,7 @@ import {
   LifeBuoy,
   Moon,
   NotebookPen,
+  Shield,
   Sparkles,
   Sun,
   AlertCircle,
@@ -26,6 +27,7 @@ interface SidebarProps {
   state: UserState;
   status: SaveStatus;
   errorText: string | null;
+  isOwner: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
   onNavigate: (view: AppView) => void;
@@ -39,6 +41,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   state,
   status,
   errorText,
+  isOwner,
   mobileOpen,
   onCloseMobile,
   onNavigate,
@@ -115,6 +118,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <Compass size={17} />
             Мои опоры
           </button>
+
+          {isOwner && (
+            <button
+              className={`nav-item ${view.kind === 'admin' ? 'active' : ''}`}
+              onClick={() => navigate({ kind: 'admin' })}
+            >
+              <Shield size={17} />
+              Доступ и инвайты
+            </button>
+          )}
 
           <div style={{ marginTop: 12 }}>
             <button

@@ -25,6 +25,7 @@ interface TgWebApp {
   expand?: () => void;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
+  openTelegramLink?: (url: string) => void;
 }
 
 function getWebApp(): TgWebApp | null {
@@ -100,4 +101,18 @@ export function syncTelegramTheme(theme: 'light' | 'dark'): void {
   } catch {
     // older Telegram clients
   }
+}
+
+export function openTelegramShare(url: string, text: string): void {
+  const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+  const wa = getWebApp();
+  if (wa && typeof wa.openTelegramLink === 'function') {
+    try {
+      wa.openTelegramLink(shareUrl);
+      return;
+    } catch {
+      // fallback below
+    }
+  }
+  window.open(shareUrl, '_blank', 'noopener,noreferrer');
 }

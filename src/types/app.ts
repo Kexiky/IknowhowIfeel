@@ -98,6 +98,7 @@ export type AppView =
   | { kind: 'journal' }
   | { kind: 'test' }
   | { kind: 'practices' }
-  | { kind: 'anchors' };
+  | { kind: 'anchors' }
+  | { kind: 'admin' };
 
 export type SosTab = 'break' | 'touches' | 'backdraft' | 'feet' | 'phrases';

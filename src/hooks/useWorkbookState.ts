@@ -22,6 +22,7 @@ export function useWorkbookState() {
   const [dataDir, setDataDir] = useState<string | null>(null);
   const [mode, setMode] = useState<'local' | 'telegram'>('local');
   const [tgUser, setTgUser] = useState<TgUserInfo | null>(null);
+  const [isOwner, setIsOwner] = useState(false);
   const [reminder, setReminder] = useState<ReminderSettings | null>(null);
   const [reminderSaving, setReminderSaving] = useState(false);
   const [authError, setAuthError] = useState<{ code: 'unauthorized' | 'forbidden'; message: string } | null>(null);
@@ -63,6 +64,7 @@ export function useWorkbookState() {
         setState(nextState);
         setMode(res.mode || 'local');
         setTgUser(res.user || null);
+        setIsOwner(Boolean(res.isOwner));
         setDataDir(res.dataDir);
         setReminder(res.reminder ?? null);
         setAuthError(null);
@@ -182,6 +184,7 @@ export function useWorkbookState() {
     dataDir,
     mode,
     tgUser,
+    isOwner,
     authError,
     reminder,
     reminderSaving,

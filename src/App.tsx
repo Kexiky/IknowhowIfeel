@@ -22,6 +22,7 @@ import { ScaleTestView } from './components/ScaleTestView';
 import { JournalView } from './components/JournalView';
 import { PracticesView } from './components/PracticesView';
 import { MyAnchorsView } from './components/MyAnchorsView';
+import { AdminView } from './components/AdminView';
 import { MeditationPlayer } from './components/MeditationPlayer';
 import { SosModal } from './components/SosModal';
 import { BottomNav } from './components/BottomNav';
@@ -32,6 +33,7 @@ function getInitialRoute(): { view: AppView; openSos: boolean; hasExplicitHash: 
   if (hash === 'test' || hash === 'scale') return { view: { kind: 'test' }, openSos: false, hasExplicitHash: true };
   if (hash === 'practices') return { view: { kind: 'practices' }, openSos: false, hasExplicitHash: true };
   if (hash === 'anchors') return { view: { kind: 'anchors' }, openSos: false, hasExplicitHash: true };
+  if (hash === 'admin') return { view: { kind: 'admin' }, openSos: false, hasExplicitHash: true };
   if (hash === 'sos') return { view: { kind: 'dashboard' }, openSos: true, hasExplicitHash: true };
 
   const localStore = getLocalReadingStore();
@@ -54,6 +56,7 @@ export default function App() {
     errorText,
     dataDir,
     mode,
+    isOwner,
     authError,
     reminder,
     reminderSaving,
@@ -100,6 +103,12 @@ export default function App() {
     }
     syncTelegramTheme(theme);
   }, [state.settings.theme, state.settings.fontSize]);
+
+  useEffect(() => {
+    if (serverLoaded && !isOwner && view.kind === 'admin') {
+      setView({ kind: 'dashboard' });
+    }
+  }, [serverLoaded, isOwner, view.kind]);
 
   useEffect(() => {
     if (
@@ -308,6 +317,8 @@ export default function App() {
       ? 'Шкала'
       : view.kind === 'practices'
       ? 'Практики'
+      : view.kind === 'admin'
+      ? 'Доступ и инвайты'
       : 'Мои опоры';
 
   return (
@@ -332,6 +343,7 @@ export default function App() {
         state={state}
         status={status}
         errorText={errorText}
+        isOwner={isOwner}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onNavigate={navigate}
@@ -362,6 +374,7 @@ export default function App() {
             state={state}
             mode={mode}
             dataDir={dataDir}
+            isOwner={isOwner}
             reminder={reminder}
             reminderSaving={reminderSaving}
             onUpdateReminder={updateReminder}
@@ -424,6 +437,10 @@ export default function App() {
             onUpdateAnchors={handleUpdateAnchors}
             onToast={showToast}
           />
+        )}
+
+        {view.kind === 'admin' && isOwner && (
+          <AdminView onToast={showToast} />
         )}
       </main>
 

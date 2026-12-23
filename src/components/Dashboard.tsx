@@ -12,6 +12,7 @@ import {
   MessageCircle,
   NotebookPen,
   Plus,
+  Shield,
   Sparkles,
 } from 'lucide-react';
 import { downloadMarkdownExport, type ReminderSettings } from '../api/client';
@@ -22,6 +23,7 @@ interface DashboardProps {
   state: UserState;
   mode: 'local' | 'telegram';
   dataDir: string | null;
+  isOwner: boolean;
   reminder: ReminderSettings | null;
   reminderSaving: boolean;
   onUpdateReminder: (next: ReminderSettings) => Promise<ReminderSettings>;
@@ -49,6 +51,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   state,
   mode,
   dataDir,
+  isOwner,
   reminder,
   reminderSaving,
   onUpdateReminder,
@@ -252,6 +255,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <button className="btn btn-secondary" style={{ justifyContent: 'flex-start' }} onClick={onOpenSos}>
               <LifeBuoy size={16} style={{ color: 'var(--sos)' }} /> Открыть SOS-аптечку
             </button>
+            {isOwner && (
+              <button
+                className="btn btn-secondary"
+                style={{ justifyContent: 'flex-start' }}
+                onClick={() => onNavigate({ kind: 'admin' })}
+              >
+                <Shield size={16} style={{ color: 'var(--sage)' }} /> Управление доступом и инвайты
+              </button>
+            )}
           </div>
         </div>
       </div>
