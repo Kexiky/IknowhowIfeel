@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { MessageCircle, RotateCcw, Trash2 } from 'lucide-react';
 import { SCALE_LABELS, SCALE_QUESTIONS } from '../data/scaleTest';
 import type { TestAttempt } from '../types/app';
@@ -6,6 +6,7 @@ import { copyToClipboard, formatTestPrompt } from '../utils/chatExport';
 import { createTestAttempt } from '../utils/scoring';
 
 interface ScaleTestViewProps {
+  mode: 'local' | 'telegram';
   attempts: TestAttempt[];
   onSaveAttempt: (attempt: TestAttempt) => void;
   onDeleteAttempt: (id: string) => void;
@@ -67,15 +68,19 @@ const DynamicsChart: React.FC<{ attempts: TestAttempt[] }> = ({ attempts }) => {
 };
 
 export const ScaleTestView: React.FC<ScaleTestViewProps> = ({
+  mode,
   attempts,
   onSaveAttempt,
   onDeleteAttempt,
   onToast,
 }) => {
   const [answers, setAnswers] = useState<Record<number, number>>({});
-  const [latestResult, setLatestResult] = useState<TestAttempt | null>(() =>
-    attempts.length > 0 ? [...attempts].sort((a, b) => (a.date < b.date ? 1 : -1))[0] : null
+
+  const sortedHistory = useMemo(
+    () => [...attempts].sort((a, b) => (a.date < b.date ? 1 : -1)),
+    [attempts]
   );
+  const latestResult = sortedHistory[0] ?? null;
 
   const answeredCount = Object.keys(answers).length;
   const allAnswered = answeredCount === SCALE_QUESTIONS.length;
@@ -84,12 +89,9 @@ export const ScaleTestView: React.FC<ScaleTestViewProps> = ({
     if (!allAnswered) return;
     const attempt = createTestAttempt(answers);
     onSaveAttempt(attempt);
-    setLatestResult(attempt);
     setAnswers({});
-    onToast('Результат сохранён на диск');
+    onToast(mode === 'telegram' ? 'Результат сохранён' : 'Результат сохранён на диск');
   };
-
-  const sortedHistory = [...attempts].sort((a, b) => (a.date < b.date ? 1 : -1));
 
   return (
     <div className="content-container">
@@ -112,7 +114,7 @@ export const ScaleTestView: React.FC<ScaleTestViewProps> = ({
             <button
               className="btn btn-secondary btn-sm"
               onClick={async () => {
-                const ok = await copyToClipboard(formatTestPrompt(latestResult));
+                const ok = await copyToClipboard(formatTestPrompt(latestResult, mode === 'local'));
                 onToast(ok ? 'Результат скопирован для обсуждения в чате' : 'Не удалось скопировать');
               }}
             >
@@ -228,6 +230,7 @@ export const ScaleTestView: React.FC<ScaleTestViewProps> = ({
                         className="btn btn-ghost btn-sm"
                         onClick={() => onDeleteAttempt(t.id)}
                         title="Удалить"
+                        aria-label="Удалить результат"
                       >
                         <Trash2 size={14} />
                       </button>

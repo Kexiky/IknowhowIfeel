@@ -25,7 +25,7 @@ export default async function (_input, _ctx) {
     }
 
     try {
-      const payload = await buildReminderPayload(rem.userId, nowMs);
+      const payload = await buildReminderPayload(rem.userId, nowMs, rem.tzOffsetMin);
       await api.sendMessage({ chat_id: rem.userId, ...payload });
       await markReminderSent(rem.userId, dateStr);
       sent += 1;

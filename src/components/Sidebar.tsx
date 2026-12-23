@@ -1,29 +1,30 @@
 import React, { useState } from 'react';
 import {
+  AlertCircle,
   BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
+  Cloud,
   Compass,
-  Heart,
+  HardDrive,
   Home,
   LifeBuoy,
+  Loader2,
   Moon,
   NotebookPen,
   Shield,
   Sparkles,
   Sun,
-  AlertCircle,
-  Loader2,
-  HardDrive,
 } from 'lucide-react';
-import { CHAPTERS } from '../data/chapters';
+import { CHAPTER_METAS } from '../data/chapters';
 import type { AppView, UserState } from '../types/app';
 import type { SaveStatus } from '../hooks/useWorkbookState';
 
 interface SidebarProps {
   view: AppView;
+  mode: 'local' | 'telegram';
   state: UserState;
   status: SaveStatus;
   errorText: string | null;
@@ -38,6 +39,7 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({
   view,
+  mode,
   state,
   status,
   errorText,
@@ -140,14 +142,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 Рабочая тетрадь
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-soft)' }}>
-                {state.completedChapters.length}/{CHAPTERS.length}
+                {state.completedChapters.length}/{CHAPTER_METAS.length}
                 {chaptersExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
               </span>
             </button>
 
             {chaptersExpanded && (
               <div className="chapter-list">
-                {CHAPTERS.map((ch) => {
+                {CHAPTER_METAS.map((ch) => {
                   const isDone = state.completedChapters.includes(ch.id);
                   const isActive = view.kind === 'chapter' && view.chapterId === ch.id;
                   return (
@@ -212,12 +214,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {status === 'saving' || status === 'loading' ? (
               <>
                 <Loader2 size={13} className="spin" />
-                Сохранение на диск…
+                {mode === 'telegram' ? 'Сохранение в облако…' : 'Сохранение на диск…'}
               </>
             ) : status === 'error' ? (
               <>
                 <AlertCircle size={13} />
                 {errorText || 'Ошибка сохранения'}
+              </>
+            ) : mode === 'telegram' ? (
+              <>
+                <Cloud size={13} />
+                Сохранено в облако
               </>
             ) : (
               <>

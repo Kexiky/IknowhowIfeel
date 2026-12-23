@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -36,11 +36,39 @@ export const MeditationPlayer: React.FC<MeditationPlayerProps> = ({
   const [stepIdx, setStepIdx] = useState(0);
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [finished, setFinished] = useState(false);
+  const endTimeRef = useRef<number | null>(null);
 
   const totalSeconds = durationMin * 60;
   const elapsedSeconds = totalSeconds - secondsLeft;
 
+  // Сброс при смене медитации
+  useEffect(() => {
+    const mins = meditation.defaultMinutes || 15;
+    endTimeRef.current = null;
+    setDurationMin(mins);
+    setSecondsLeft(mins * 60);
+    setRunning(false);
+    setStepIdx(0);
+    setAutoAdvance(true);
+    setFinished(false);
+  }, [meditation.id, meditation.defaultMinutes]);
+
+  // Закрытие по Escape и блокировка прокрутки фона
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onClose]);
+
   const changeDuration = (min: number) => {
+    endTimeRef.current = null;
     setDurationMin(min);
     setSecondsLeft(min * 60);
     setRunning(false);
@@ -49,18 +77,24 @@ export const MeditationPlayer: React.FC<MeditationPlayerProps> = ({
 
   useEffect(() => {
     if (!running) return;
-    const id = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setRunning(false);
-          setFinished(true);
-          if (soundEnabled) playSingingBowl('end');
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    if (endTimeRef.current === null) {
+      endTimeRef.current = Date.now() + secondsLeft * 1000;
+    }
+    const tick = () => {
+      if (endTimeRef.current === null) return;
+      const remaining = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+      if (remaining <= 0) {
+        endTimeRef.current = null;
+        setRunning(false);
+        setFinished(true);
+        if (soundEnabled) playSingingBowl('end');
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 350);
     return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, soundEnabled]);
 
   useEffect(() => {
@@ -73,10 +107,19 @@ export const MeditationPlayer: React.FC<MeditationPlayerProps> = ({
   }, [elapsedSeconds, running, autoAdvance, totalSeconds, meditation.steps.length, stepIdx]);
 
   const handleToggleRun = () => {
-    if (!running && elapsedSeconds === 0 && soundEnabled) {
-      playSingingBowl('soft');
+    if (!running) {
+      endTimeRef.current = Date.now() + secondsLeft * 1000;
+      if (elapsedSeconds === 0 && soundEnabled) {
+        playSingingBowl('soft');
+      }
+      setRunning(true);
+    } else {
+      if (endTimeRef.current !== null) {
+        setSecondsLeft(Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000)));
+        endTimeRef.current = null;
+      }
+      setRunning(false);
     }
-    setRunning((r) => !r);
   };
 
   const handleFinishAndLog = () => {
@@ -103,6 +146,7 @@ export const MeditationPlayer: React.FC<MeditationPlayerProps> = ({
             className="btn btn-ghost btn-sm"
             onClick={onToggleSound}
             title="Звук поющей чаши"
+            aria-label={soundEnabled ? 'Выключить звук поющей чаши' : 'Включить звук поющей чаши'}
           >
             {soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
           </button>

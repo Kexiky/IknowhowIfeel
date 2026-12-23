@@ -29,9 +29,13 @@ export function useWorkbookState() {
   const [status, setStatus] = useState<SaveStatus>('loading');
   const [serverLoaded, setServerLoaded] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+
+  const stateRef = useRef<UserState>(state);
   const loadedRef = useRef(false);
   const timerRef = useRef<number | null>(null);
   const pendingStateRef = useRef<UserState | null>(null);
+  const inFlightRef = useRef(false);
+  const queuedSaveRef = useRef<{ state: UserState; keepalive: boolean } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -61,6 +65,7 @@ export function useWorkbookState() {
         } catch {
           // ignore storage errors
         }
+        stateRef.current = nextState;
         setState(nextState);
         setMode(res.mode || 'local');
         setTgUser(res.user || null);
@@ -89,22 +94,44 @@ export function useWorkbookState() {
     };
   }, []);
 
-  const flushSave = useCallback(async (nextState: UserState) => {
-    pendingStateRef.current = null;
-    setStatus('saving');
-    setErrorText(null);
+  const drainSaveQueue = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     try {
-      await saveWorkbookState(nextState);
-      setStatus('saved');
-    } catch (err) {
-      console.error(err);
-      if (err instanceof ApiAuthError) {
-        setAuthError({ code: err.code, message: err.message });
+      while (queuedSaveRef.current) {
+        const job = queuedSaveRef.current;
+        queuedSaveRef.current = null;
+        setStatus('saving');
+        setErrorText(null);
+        try {
+          await saveWorkbookState(job.state, { keepalive: job.keepalive });
+          if (!queuedSaveRef.current) {
+            setStatus('saved');
+          }
+        } catch (err) {
+          console.error(err);
+          if (err instanceof ApiAuthError) {
+            setAuthError({ code: err.code, message: err.message });
+          }
+          if (!queuedSaveRef.current) {
+            setStatus('error');
+            setErrorText('Ошибка сохранения');
+          }
+        }
       }
-      setStatus('error');
-      setErrorText('Ошибка сохранения');
+    } finally {
+      inFlightRef.current = false;
     }
   }, []);
+
+  const flushSave = useCallback(
+    (nextState: UserState, keepalive = false) => {
+      pendingStateRef.current = null;
+      queuedSaveRef.current = { state: nextState, keepalive };
+      void drainSaveQueue();
+    },
+    [drainSaveQueue]
+  );
 
   useEffect(() => {
     const flushIfPending = () => {
@@ -113,7 +140,7 @@ export function useWorkbookState() {
         timerRef.current = null;
       }
       if (pendingStateRef.current && loadedRef.current) {
-        void flushSave(pendingStateRef.current);
+        flushSave(pendingStateRef.current, true);
       }
     };
     const onVisibility = () => {
@@ -131,27 +158,27 @@ export function useWorkbookState() {
 
   const updateState = useCallback(
     (updater: (prev: UserState) => UserState, immediate = false) => {
-      setState((prev) => {
-        const next = updater(prev);
-        if (loadedRef.current) {
-          pendingStateRef.current = next;
-          if (timerRef.current !== null) {
-            window.clearTimeout(timerRef.current);
-            timerRef.current = null;
+      const next = updater(stateRef.current);
+      stateRef.current = next;
+      setState(next);
+
+      if (!loadedRef.current) return;
+
+      pendingStateRef.current = next;
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      if (immediate) {
+        flushSave(next);
+      } else {
+        setStatus('saving');
+        timerRef.current = window.setTimeout(() => {
+          if (pendingStateRef.current) {
+            flushSave(pendingStateRef.current);
           }
-          if (immediate) {
-            void flushSave(next);
-          } else {
-            setStatus('saving');
-            timerRef.current = window.setTimeout(() => {
-              if (pendingStateRef.current) {
-                void flushSave(pendingStateRef.current);
-              }
-            }, 600);
-          }
-        }
-        return next;
-      });
+        }, 600);
+      }
     },
     [flushSave]
   );

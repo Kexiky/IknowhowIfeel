@@ -4,6 +4,7 @@ import type { JournalEntry } from '../types/app';
 import { copyToClipboard, formatJournalPrompt } from '../utils/chatExport';
 
 interface JournalViewProps {
+  mode: 'local' | 'telegram';
   entries: JournalEntry[];
   onSaveEntry: (entry: JournalEntry) => void;
   onDeleteEntry: (id: string) => void;
@@ -26,6 +27,7 @@ const EMOTION_TAGS = [
 ];
 
 export const JournalView: React.FC<JournalViewProps> = ({
+  mode,
   entries,
   onSaveEntry,
   onDeleteEntry,
@@ -65,7 +67,11 @@ export const JournalView: React.FC<JournalViewProps> = ({
     setMindfulness('');
     setCommonHumanity('');
     setSelfKindness('');
-    onToast('Запись добавлена в дневник и user-data/markdown/journal.md');
+    onToast(
+      mode === 'telegram'
+        ? 'Запись добавлена в дневник'
+        : 'Запись добавлена в дневник и user-data/markdown/journal.md'
+    );
   };
 
   const filtered = useMemo(() => {
@@ -214,13 +220,17 @@ export const JournalView: React.FC<JournalViewProps> = ({
                   <button
                     className="btn btn-ghost btn-sm"
                     onClick={async () => {
-                      const ok = await copyToClipboard(formatJournalPrompt(entry));
+                      const ok = await copyToClipboard(formatJournalPrompt(entry, mode === 'local'));
                       onToast(ok ? 'Запись скопирована для обсуждения в чате' : 'Не удалось скопировать');
                     }}
                   >
                     <MessageCircle size={14} /> Обсудить
                   </button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => onDeleteEntry(entry.id)}>
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    aria-label="Удалить запись"
+                    onClick={() => onDeleteEntry(entry.id)}
+                  >
                     <Trash2 size={14} />
                   </button>
                 </div>

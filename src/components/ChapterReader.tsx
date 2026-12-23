@@ -11,7 +11,7 @@ import {
   Sparkles,
   AlertTriangle,
 } from 'lucide-react';
-import { CHAPTERS } from '../data/chapters';
+import { CHAPTER_METAS } from '../data/chapters';
 import type { Chapter, InformalPracticeDef, MeditationDef } from '../data/types';
 import type { ExerciseAttempt, PracticeLog, ReadingPosition, SosTab, UserState } from '../types/app';
 import {
@@ -24,9 +24,11 @@ import { renderRichText } from './RichText';
 
 interface ChapterReaderProps {
   chapter: Chapter;
+  targetId?: string;
+  mode: 'local' | 'telegram';
   state: UserState;
   serverLoaded: boolean;
-  onNavigateChapter: (chapterId: string) => void;
+  onNavigateChapter: (chapterId: string, targetId?: string) => void;
   onToggleComplete: (chapterId: string) => void;
   onSaveAttempt: (exerciseId: string, attempt: ExerciseAttempt) => void;
   onSaveReadingPosition: (chapterId: string, pos: ReadingPosition) => void;
@@ -146,6 +148,8 @@ const InformalPracticeCard: React.FC<{
 
 export const ChapterReader: React.FC<ChapterReaderProps> = ({
   chapter,
+  targetId,
+  mode,
   state,
   serverLoaded,
   onNavigateChapter,
@@ -159,12 +163,13 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   onNavigateView,
   onToast,
 }) => {
-  const idx = CHAPTERS.findIndex((c) => c.id === chapter.id);
-  const prevChapter = idx > 0 ? CHAPTERS[idx - 1] : null;
-  const nextChapter = idx < CHAPTERS.length - 1 ? CHAPTERS[idx + 1] : null;
+  const idx = CHAPTER_METAS.findIndex((c) => c.id === chapter.id);
+  const prevChapter = idx > 0 ? CHAPTER_METAS[idx - 1] : null;
+  const nextChapter = idx < CHAPTER_METAS.length - 1 ? CHAPTER_METAS[idx + 1] : null;
   const isCompleted = state.completedChapters.includes(chapter.id);
 
   const articleRef = useRef<HTMLElement | null>(null);
+  const progressFillRef = useRef<HTMLDivElement | null>(null);
   const isRestoringRef = useRef(false);
   const userHasScrolledRef = useRef(false);
   const restoredAtRef = useRef<string>('');
@@ -178,9 +183,14 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   const saveReadingPosRef = useRef(onSaveReadingPosition);
   saveReadingPosRef.current = onSaveReadingPosition;
 
-  const [scrollProgress, setScrollProgress] = useState(0);
   const [resumedBlockIndex, setResumedBlockIndex] = useState<number | null>(null);
   const [resumeBanner, setResumeBanner] = useState<{ progress: number } | null>(null);
+
+  const setProgressWidth = useCallback((pct: number) => {
+    if (progressFillRef.current) {
+      progressFillRef.current.style.width = `${pct}%`;
+    }
+  }, []);
 
   const clearTimers = useCallback(() => {
     if (restoreReleaseTimerRef.current !== null) {
@@ -204,7 +214,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
 
       isRestoringRef.current = true;
       restoredAtRef.current = savedPos.updatedAt;
-      setScrollProgress(savedPos.progress);
+      setProgressWidth(savedPos.progress);
 
       const anchorY = window.innerWidth <= 900 ? 80 : 28;
       const targetEl = article.querySelector<HTMLElement>(
@@ -259,12 +269,29 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
       getLocalReadingPosition(chapter.id)
     );
     const shouldRestore =
-      savedPos && (savedPos.blockIndex > 0 || savedPos.offsetRatio > 0.05 || savedPos.progress > 2);
+      !targetId &&
+      savedPos &&
+      (savedPos.blockIndex > 0 || savedPos.offsetRatio > 0.05 || savedPos.progress > 2);
 
     let raf1 = 0;
     let raf2 = 0;
 
-    if (shouldRestore && savedPos) {
+    if (targetId) {
+      isRestoringRef.current = true;
+      raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          const el = document.getElementById(targetId);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          } else {
+            window.scrollTo({ top: 0, behavior: 'auto' });
+          }
+          restoreReleaseTimerRef.current = window.setTimeout(() => {
+            isRestoringRef.current = false;
+          }, 350);
+        });
+      });
+    } else if (shouldRestore && savedPos) {
       raf1 = window.requestAnimationFrame(() => {
         raf2 = window.requestAnimationFrame(() => {
           restoreToPosition(savedPos);
@@ -272,7 +299,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
       });
     } else {
       isRestoringRef.current = true;
-      setScrollProgress(0);
+      setProgressWidth(0);
       window.scrollTo({ top: 0, behavior: 'auto' });
       restoreReleaseTimerRef.current = window.setTimeout(() => {
         isRestoringRef.current = false;
@@ -285,7 +312,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
       clearTimers();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chapter.id]);
+  }, [chapter.id, targetId]);
 
   // If server finishes loading with a newer position before the user scrolls, jump to it
   useEffect(() => {
@@ -333,7 +360,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
       const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       const rawPct = maxScroll > 0 ? Math.round((window.scrollY / maxScroll) * 100) : 0;
       const progress = Math.max(0, Math.min(100, rawPct));
-      setScrollProgress(progress);
+      setProgressWidth(progress);
 
       let activeBlockIndex = 0;
       let offsetRatio = 0;
@@ -381,7 +408,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
       }
       serverDebounceRef.current = window.setTimeout(() => {
         flushServerPos();
-      }, 1200);
+      }, 5000);
     };
 
     const onScroll = () => {
@@ -416,7 +443,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   const handleJumpToStart = useCallback(() => {
     setResumeBanner(null);
     setResumedBlockIndex(null);
-    setScrollProgress(0);
+    setProgressWidth(0);
     const resetPos: ReadingPosition = {
       blockIndex: 0,
       offsetRatio: 0,
@@ -441,7 +468,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
   return (
     <>
       <div className="reading-progress-bar" aria-hidden="true">
-        <div className="reading-progress-fill" style={{ width: `${scrollProgress}%` }} />
+        <div ref={progressFillRef} className="reading-progress-fill" style={{ width: '0%' }} />
       </div>
 
       <article ref={articleRef} className="reader-container">
@@ -538,7 +565,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                               {link ? (
                                 <button
                                   className="link-btn"
-                                  onClick={() => onNavigateChapter(link.chapterId)}
+                                  onClick={() => onNavigateChapter(link.chapterId, link.targetId)}
                                 >
                                   {link.label}
                                 </button>
@@ -563,6 +590,7 @@ export const ChapterReader: React.FC<ChapterReaderProps> = ({
                 chapterId={chapter.id}
                 chapterTitle={chapter.title}
                 exercise={block.data}
+                mode={mode}
                 state={state}
                 onSaveAttempt={onSaveAttempt}
                 onUpdateAnchors={onUpdateAnchors}

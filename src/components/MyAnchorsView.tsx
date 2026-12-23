@@ -5,12 +5,14 @@ import type { UserState } from '../types/app';
 import { copyToClipboard, formatLetterPrompt } from '../utils/chatExport';
 
 interface MyAnchorsViewProps {
+  mode: 'local' | 'telegram';
   state: UserState;
   onUpdateAnchors: (updater: (anchors: UserState['anchors']) => UserState['anchors']) => void;
   onToast: (msg: string) => void;
 }
 
 export const MyAnchorsView: React.FC<MyAnchorsViewProps> = ({
+  mode,
   state,
   onUpdateAnchors,
   onToast,
@@ -61,6 +63,7 @@ export const MyAnchorsView: React.FC<MyAnchorsViewProps> = ({
                 <span style={{ fontFamily: 'var(--font-serif)', fontSize: 16 }}>«{p}»</span>
                 <button
                   className="btn btn-ghost btn-sm"
+                  aria-label="Удалить фразу"
                   onClick={() =>
                     onUpdateAnchors((a) => ({
                       ...a,
@@ -197,7 +200,7 @@ export const MyAnchorsView: React.FC<MyAnchorsViewProps> = ({
                     <button
                       className="btn btn-ghost btn-sm"
                       onClick={async () => {
-                        const ok = await copyToClipboard(formatLetterPrompt(letter));
+                        const ok = await copyToClipboard(formatLetterPrompt(letter, mode === 'local'));
                         onToast(ok ? 'Письмо скопировано для чата' : 'Не удалось скопировать');
                       }}
                     >
@@ -205,6 +208,7 @@ export const MyAnchorsView: React.FC<MyAnchorsViewProps> = ({
                     </button>
                     <button
                       className="btn btn-ghost btn-sm"
+                      aria-label="Удалить письмо"
                       onClick={() =>
                         onUpdateAnchors((a) => ({
                           ...a,

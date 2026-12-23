@@ -36,7 +36,9 @@ function serveStatic(req, res) {
   const relPath = safePath.startsWith(path.sep) ? safePath.slice(1) : safePath;
   let filePath = path.join(DIST_DIR, relPath);
 
-  if (!filePath.startsWith(DIST_DIR)) {
+  const resolvedDist = path.resolve(DIST_DIR);
+  const resolvedFile = path.resolve(filePath);
+  if (resolvedFile !== resolvedDist && !resolvedFile.startsWith(resolvedDist + path.sep)) {
     res.statusCode = 403;
     res.end('Forbidden');
     return;
@@ -60,6 +62,8 @@ function serveStatic(req, res) {
 }
 
 const server = http.createServer((req, res) => {
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   const pathname = (req.url || '/').split('?')[0];
   if (pathname === '/health' || pathname.startsWith('/api/')) {
     handleApiRequest(req, res);

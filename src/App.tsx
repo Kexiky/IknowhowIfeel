@@ -1,7 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, LifeBuoy, Lock, Menu } from 'lucide-react';
-import { CHAPTER_BY_ID, CHAPTERS } from './data/chapters';
-import type { MeditationDef } from './data/types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CheckCircle2, LifeBuoy, Loader2, Lock, Menu } from 'lucide-react';
+import {
+  CHAPTER_META_BY_ID,
+  getCachedChapter,
+  loadChapter,
+} from './data/chapters';
+import type { Chapter, MeditationDef } from './data/types';
 import { useWorkbookState } from './hooks/useWorkbookState';
 import { initTelegramWebApp, syncTelegramTheme } from './utils/telegram';
 import { getLocalReadingStore, saveLocalActiveView } from './utils/readingPosition';
@@ -27,17 +31,28 @@ import { MeditationPlayer } from './components/MeditationPlayer';
 import { SosModal } from './components/SosModal';
 import { BottomNav } from './components/BottomNav';
 
+function parseHashRoute(hashRaw: string): { view: AppView | null; openSos: boolean } {
+  const hash = (hashRaw || '').replace(/^#\/?/, '').toLowerCase();
+  if (hash === 'journal' || hash === 'diary') return { view: { kind: 'journal' }, openSos: false };
+  if (hash === 'test' || hash === 'scale') return { view: { kind: 'test' }, openSos: false };
+  if (hash === 'practices') return { view: { kind: 'practices' }, openSos: false };
+  if (hash === 'anchors') return { view: { kind: 'anchors' }, openSos: false };
+  if (hash === 'admin') return { view: { kind: 'admin' }, openSos: false };
+  if (hash === 'sos') return { view: null, openSos: true };
+  return { view: null, openSos: false };
+}
+
 function getInitialRoute(): { view: AppView; openSos: boolean; hasExplicitHash: boolean } {
-  const hash = (window.location.hash || '').replace(/^#\/?/, '').toLowerCase();
-  if (hash === 'journal' || hash === 'diary') return { view: { kind: 'journal' }, openSos: false, hasExplicitHash: true };
-  if (hash === 'test' || hash === 'scale') return { view: { kind: 'test' }, openSos: false, hasExplicitHash: true };
-  if (hash === 'practices') return { view: { kind: 'practices' }, openSos: false, hasExplicitHash: true };
-  if (hash === 'anchors') return { view: { kind: 'anchors' }, openSos: false, hasExplicitHash: true };
-  if (hash === 'admin') return { view: { kind: 'admin' }, openSos: false, hasExplicitHash: true };
-  if (hash === 'sos') return { view: { kind: 'dashboard' }, openSos: true, hasExplicitHash: true };
+  const parsed = parseHashRoute(window.location.hash);
+  if (parsed.openSos) {
+    return { view: { kind: 'dashboard' }, openSos: true, hasExplicitHash: true };
+  }
+  if (parsed.view) {
+    return { view: parsed.view, openSos: false, hasExplicitHash: true };
+  }
 
   const localStore = getLocalReadingStore();
-  if (localStore.lastActiveView === 'chapter' && CHAPTER_BY_ID.has(localStore.lastChapterId)) {
+  if (localStore.lastActiveView === 'chapter' && CHAPTER_META_BY_ID.has(localStore.lastChapterId)) {
     return {
       view: { kind: 'chapter', chapterId: localStore.lastChapterId },
       openSos: false,
@@ -73,10 +88,61 @@ export default function App() {
   }));
   const [activeMeditation, setActiveMeditation] = useState<MeditationDef | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [loadedChapter, setLoadedChapter] = useState<Chapter | null>(() => {
+    const init = initialRouteRef.current.view;
+    return init.kind === 'chapter' ? getCachedChapter(init.chapterId) || null : null;
+  });
+  const [chapterLoading, setChapterLoading] = useState(false);
 
   useEffect(() => {
     initTelegramWebApp();
   }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = parseHashRoute(window.location.hash);
+      if (parsed.openSos) {
+        setSosState({ open: true, tab: 'break' });
+        return;
+      }
+      if (parsed.view) {
+        userNavigatedRef.current = true;
+        setView(parsed.view);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (view.kind !== 'chapter') {
+      setChapterLoading(false);
+      return;
+    }
+    const cached = getCachedChapter(view.chapterId);
+    if (cached) {
+      setLoadedChapter(cached);
+      setChapterLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setChapterLoading(true);
+    loadChapter(view.chapterId)
+      .then((ch) => {
+        if (cancelled) return;
+        setLoadedChapter(ch);
+        setChapterLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('Не удалось загрузить главу:', err);
+        setChapterLoading(false);
+        setToast('Не удалось загрузить главу');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [view]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -124,7 +190,7 @@ export default function App() {
     if (
       !localStore.lastViewUpdatedAt &&
       state.lastActiveView === 'chapter' &&
-      CHAPTER_BY_ID.has(state.lastVisitedChapterId)
+      CHAPTER_META_BY_ID.has(state.lastVisitedChapterId)
     ) {
       saveLocalActiveView('chapter', state.lastVisitedChapterId);
       setView({ kind: 'chapter', chapterId: state.lastVisitedChapterId });
@@ -264,8 +330,10 @@ export default function App() {
     [updateState]
   );
 
+  const currentChapterMeta =
+    view.kind === 'chapter' ? CHAPTER_META_BY_ID.get(view.chapterId) || null : null;
   const currentChapter =
-    view.kind === 'chapter' ? CHAPTER_BY_ID.get(view.chapterId) || CHAPTERS[0] : null;
+    view.kind === 'chapter' && loadedChapter?.id === view.chapterId ? loadedChapter : null;
 
   if (authError) {
     return (
@@ -310,7 +378,7 @@ export default function App() {
     view.kind === 'dashboard'
       ? 'Самосострадание'
       : view.kind === 'chapter'
-      ? currentChapter?.shortTitle || 'Тетрадь'
+      ? currentChapterMeta?.shortTitle || currentChapter?.shortTitle || 'Тетрадь'
       : view.kind === 'journal'
       ? 'Дневник'
       : view.kind === 'test'
@@ -340,6 +408,7 @@ export default function App() {
 
       <Sidebar
         view={view}
+        mode={mode}
         state={state}
         status={status}
         errorText={errorText}
@@ -388,9 +457,13 @@ export default function App() {
         {view.kind === 'chapter' && currentChapter && (
           <ChapterReader
             chapter={currentChapter}
+            targetId={view.targetId}
+            mode={mode}
             state={state}
             serverLoaded={serverLoaded}
-            onNavigateChapter={(chapterId) => navigate({ kind: 'chapter', chapterId })}
+            onNavigateChapter={(chapterId, targetId) =>
+              navigate({ kind: 'chapter', chapterId, targetId })
+            }
             onToggleComplete={handleToggleComplete}
             onSaveAttempt={handleSaveExerciseAttempt}
             onSaveReadingPosition={handleSaveReadingPosition}
@@ -403,8 +476,16 @@ export default function App() {
           />
         )}
 
+        {view.kind === 'chapter' && !currentChapter && chapterLoading && (
+          <div className="reader-container" style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)' }}>
+            <Loader2 size={18} className="spin" />
+            <span>Загрузка главы…</span>
+          </div>
+        )}
+
         {view.kind === 'test' && (
           <ScaleTestView
+            mode={mode}
             attempts={state.testAttempts}
             onSaveAttempt={handleSaveTest}
             onDeleteAttempt={handleDeleteTest}
@@ -414,6 +495,7 @@ export default function App() {
 
         {view.kind === 'journal' && (
           <JournalView
+            mode={mode}
             entries={state.journal}
             onSaveEntry={handleSaveJournal}
             onDeleteEntry={handleDeleteJournal}
@@ -433,6 +515,7 @@ export default function App() {
 
         {view.kind === 'anchors' && (
           <MyAnchorsView
+            mode={mode}
             state={state}
             onUpdateAnchors={handleUpdateAnchors}
             onToast={showToast}

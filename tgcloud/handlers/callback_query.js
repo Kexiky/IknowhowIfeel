@@ -11,6 +11,7 @@ import {
   buildReminderMenu,
   buildReminderPayload,
   disableReminder,
+  getReminder,
   parseTimeLocal,
   setReminder,
 } from '../lib/reminders.js';
@@ -33,7 +34,8 @@ export default async function (cb) {
     }
 
     if (data === 'rem_test') {
-      const payload = await buildReminderPayload(userId);
+      const rem = await getReminder(userId);
+      const payload = await buildReminderPayload(userId, Date.now(), rem.tzOffsetMin);
       await api.sendMessage({ chat_id: chatId, ...payload });
       await api.answerCallbackQuery({ callback_query_id: cb.id, text: 'Отправлено!' });
       return;

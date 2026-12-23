@@ -19,6 +19,7 @@ import {
   type AdminInvite,
   type AdminUser,
 } from '../api/client';
+import { copyToClipboard } from '../utils/chatExport';
 import { openTelegramShare } from '../utils/telegram';
 
 interface AdminViewProps {
@@ -37,14 +38,14 @@ export const AdminView: React.FC<AdminViewProps> = ({ onToast }) => {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [botUsername, setBotUsername] = useState('IknowhowIfeel_bot');
+  const [botUsername, setBotUsername] = useState('');
   const [invites, setInvites] = useState<AdminInvite[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
 
   // Create invite form
   const [label, setLabel] = useState('');
   const [multi, setMulti] = useState(false);
-  const [maxUses, setMaxUses] = useState(5);
+  const [maxUsesInput, setMaxUsesInput] = useState('5');
   const [expiresInDays, setExpiresInDays] = useState(7);
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
   const [createdLabel, setCreatedLabel] = useState<string>('');
@@ -57,7 +58,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ onToast }) => {
     setError(null);
     try {
       const res = await fetchAdminAccess();
-      setBotUsername(res.botUsername || 'IknowhowIfeel_bot');
+      setBotUsername(res.botUsername || '');
       setInvites(res.invites || []);
       setUsers(res.users || []);
     } catch (err) {
@@ -71,22 +72,26 @@ export const AdminView: React.FC<AdminViewProps> = ({ onToast }) => {
     void loadData();
   }, [loadData]);
 
-  const buildInviteUrl = (code: string) => `https://t.me/${botUsername}?start=inv_${code}`;
+  const buildInviteUrl = (code: string) =>
+    botUsername ? `https://t.me/${botUsername}?start=inv_${code}` : `inv_${code}`;
 
   const handleCopy = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      onToast('Ссылка скопирована');
-    } catch {
-      onToast('Не удалось скопировать — выделите ссылку вручную');
-    }
+    const ok = await copyToClipboard(url);
+    onToast(ok ? 'Ссылка скопирована' : 'Не удалось скопировать — выделите ссылку вручную');
+  };
+
+  const clampMaxUses = (raw: string) => {
+    const parsed = Math.floor(Number(raw));
+    if (!Number.isFinite(parsed)) return 2;
+    return Math.max(2, Math.min(50, parsed));
   };
 
   const handleCreate = async () => {
     setBusy(true);
     setError(null);
     try {
-      const safeMaxUses = multi ? Math.max(2, Math.min(50, Math.floor(Number(maxUses) || 2))) : 1;
+      const safeMaxUses = multi ? clampMaxUses(maxUsesInput) : 1;
+      if (multi) setMaxUsesInput(String(safeMaxUses));
       const res = await createAdminInvite({
         label: label.trim(),
         maxUses: safeMaxUses,
@@ -253,8 +258,9 @@ export const AdminView: React.FC<AdminViewProps> = ({ onToast }) => {
                   max={50}
                   className="input"
                   style={{ width: 96, padding: '8px 12px' }}
-                  value={maxUses}
-                  onChange={(e) => setMaxUses(Number(e.target.value))}
+                  value={maxUsesInput}
+                  onChange={(e) => setMaxUsesInput(e.target.value)}
+                  onBlur={() => setMaxUsesInput(String(clampMaxUses(maxUsesInput)))}
                 />
               </div>
             )}
@@ -394,13 +400,15 @@ export const AdminView: React.FC<AdminViewProps> = ({ onToast }) => {
                     >
                       <Copy size={13} /> Скопировать
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => openTelegramShare(url, SHARE_TEXT)}
-                    >
-                      <Send size={13} /> Поделиться
-                    </button>
+                    {botUsername && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => openTelegramShare(url, SHARE_TEXT)}
+                      >
+                        <Send size={13} /> Поделиться
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"

@@ -94,7 +94,7 @@ export interface UserState {
 
 export type AppView =
   | { kind: 'dashboard' }
-  | { kind: 'chapter'; chapterId: string }
+  | { kind: 'chapter'; chapterId: string; targetId?: string }
   | { kind: 'journal' }
   | { kind: 'test' }
   | { kind: 'practices' }

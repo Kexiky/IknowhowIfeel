@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { LifeBuoy, Star, X } from 'lucide-react';
 import { DEFAULT_TOUCH_OPTIONS } from '../data/chapters';
 import type { SosTab, UserState } from '../types/app';
@@ -42,6 +42,19 @@ export const SosModal: React.FC<SosModalProps> = ({
   const [hIdx, setHIdx] = useState(0);
   const [kIdx, setKIdx] = useState(0);
 
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onClose]);
+
   const favTouches = state.anchors.favoriteTouches;
   const allTouches = [
     ...favTouches,
@@ -63,7 +76,7 @@ export const SosModal: React.FC<SosModalProps> = ({
               </div>
             </div>
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>
+          <button className="btn btn-ghost btn-sm" aria-label="Закрыть" onClick={onClose}>
             <X size={18} />
           </button>
         </div>

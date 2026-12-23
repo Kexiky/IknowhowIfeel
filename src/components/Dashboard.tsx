@@ -16,8 +16,9 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { downloadMarkdownExport, type ReminderSettings } from '../api/client';
-import { CHAPTER_BY_ID, CHAPTERS } from '../data/chapters';
+import { CHAPTER_METAS, CHAPTER_META_BY_ID } from '../data/chapters';
 import type { AppView, PracticeLog, UserState } from '../types/app';
+import { toLocalDateKey } from '../utils/date';
 
 interface DashboardProps {
   state: UserState;
@@ -31,11 +32,6 @@ interface DashboardProps {
   onOpenSos: () => void;
   onLogPractice: (log: Omit<PracticeLog, 'id' | 'date'>) => void;
   onToast: (msg: string) => void;
-}
-
-function getTodayDateStr(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function formatTzLabel(offsetMin: number): string {
@@ -68,19 +64,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
     const next: ReminderSettings = {
       enabled: patch.enabled ?? reminder.enabled,
       timeLocal: patch.timeLocal ?? reminder.timeLocal,
-      tzOffsetMin: deviceTzOffsetMin,
+      tzOffsetMin: patch.tzOffsetMin ?? reminder.tzOffsetMin,
     };
     onUpdateReminder(next)
       .then(() => onToast(toastMsg))
       .catch(() => onToast('Не удалось сохранить настройки напоминаний'));
   };
-  const lastChapter = CHAPTER_BY_ID.get(state.lastVisitedChapterId) || CHAPTERS[0];
+  const lastChapter = CHAPTER_META_BY_ID.get(state.lastVisitedChapterId) || CHAPTER_METAS[0];
   const lastPos = state.readingPositions?.[lastChapter.id];
-  const progressPct = Math.round((state.completedChapters.length / CHAPTERS.length) * 100);
+  const progressPct = Math.round((state.completedChapters.length / CHAPTER_METAS.length) * 100);
 
-  const todayStr = getTodayDateStr();
+  const todayStr = toLocalDateKey(new Date());
   const todayMinutes = state.practiceLogs
-    .filter((l) => l.date.slice(0, 10) === todayStr)
+    .filter((l) => toLocalDateKey(l.date) === todayStr)
     .reduce((acc, l) => acc + (l.minutes || 0), 0);
   const goal = state.settings.dailyGoalMinutes || 30;
   const ringPct = Math.min(100, Math.round((todayMinutes / goal) * 100));
@@ -106,7 +102,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 16 }}>
           <div>
             <span className="badge badge-sage">
-              <BookOpen size={13} /> Прочитано {state.completedChapters.length} из {CHAPTERS.length} ({progressPct}%)
+              <BookOpen size={13} /> Прочитано {state.completedChapters.length} из {CHAPTER_METAS.length} ({progressPct}%)
             </span>
             <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: 22, margin: '12px 0 6px' }}>
               {lastChapter.number !== null ? `Глава ${lastChapter.number}. ` : ''}
@@ -288,7 +284,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         ) : null}
 
-        {state.anchors.personalPhrases.length > 0 ? (
+        {state.anchors.personalPhrases.length > 0 && (
           <div style={{ marginBottom: 12 }}>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 6 }}>
               Мои фразы любящей доброты (глава 10):
@@ -301,11 +297,31 @@ export const Dashboard: React.FC<DashboardProps> = ({
               ))}
             </div>
           </div>
-        ) : (
-          <p style={{ margin: 0, fontSize: 14, color: 'var(--text-muted)' }}>
-            По мере прохождения глав здесь будут появляться ваши личные фразы любящей доброты, клятва и успокаивающие прикосновения.
-          </p>
         )}
+
+        {(state.anchors.favoriteTouches.length > 0 || state.anchors.customTouches.length > 0) && (
+          <div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 6 }}>
+              Успокаивающие прикосновения (глава 4):
+            </div>
+            <div className="chip-group">
+              {[...new Set([...state.anchors.favoriteTouches, ...state.anchors.customTouches])].map((t, i) => (
+                <span key={i} className="badge badge-ochre" style={{ fontSize: 13, padding: '6px 12px' }}>
+                  {t}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!state.anchors.vow &&
+          state.anchors.personalPhrases.length === 0 &&
+          state.anchors.favoriteTouches.length === 0 &&
+          state.anchors.customTouches.length === 0 && (
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-muted)' }}>
+              По мере прохождения глав здесь будут появляться ваши личные фразы любящей доброты, клятва и успокаивающие прикосновения.
+            </p>
+          )}
       </div>
 
       {/* Мягкие ежедневные напоминания (Telegram Serverless) */}
@@ -341,9 +357,25 @@ export const Dashboard: React.FC<DashboardProps> = ({
               </h2>
               <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-muted)' }}>
                 {reminder.enabled
-                  ? `Бот бережно напишет раз в день около ${reminder.timeLocal} (${formatTzLabel(deviceTzOffsetMin)}).`
+                  ? `Бот бережно напишет раз в день около ${reminder.timeLocal} (${formatTzLabel(reminder.tzOffsetMin)}).`
                   : 'Раз в день без давления и счётчиков пропусков. Можно также настроить командой /remind.'}
               </p>
+              {reminder.tzOffsetMin !== deviceTzOffsetMin && (
+                <button
+                  type="button"
+                  className="link-btn"
+                  style={{ fontSize: 12.5, marginTop: 4 }}
+                  disabled={reminderSaving}
+                  onClick={() =>
+                    handleReminderChange(
+                      { tzOffsetMin: deviceTzOffsetMin },
+                      `Часовой пояс обновлён на ${formatTzLabel(deviceTzOffsetMin)}`
+                    )
+                  }
+                >
+                  Часовой пояс устройства ({formatTzLabel(deviceTzOffsetMin)}) — обновить
+                </button>
+              )}
             </div>
 
             <div className="m3-segmented" title="Включить или выключить напоминания">

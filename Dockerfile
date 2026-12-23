@@ -5,6 +5,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY index.html tsconfig.json vite.config.ts storage.mjs telegram-auth.mjs access-store.mjs telegram-bot.mjs server.mjs ./
+COPY tgcloud/lib/state-core.js tgcloud/lib/markdown.js ./tgcloud/lib/
 COPY src ./src
 RUN npm run build
 
@@ -18,6 +19,7 @@ ENV DATA_DIR=/app/data
 
 COPY --from=builder /app/dist ./dist
 COPY storage.mjs telegram-auth.mjs access-store.mjs telegram-bot.mjs server.mjs ./
+COPY tgcloud/lib/state-core.js tgcloud/lib/markdown.js ./tgcloud/lib/
 
 RUN mkdir -p /app/data && chown -R node:node /app/data
 

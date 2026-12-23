@@ -1,3 +1,5 @@
+import { sanitizeChapterKey, TOTAL_CHAPTERS } from './state-core.js';
+
 export function formatDateRu(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -18,7 +20,7 @@ export function buildOverviewMarkdown(state) {
     `Обновлено: ${formatDateRu(state.updatedAt)}`,
     '',
     '## Прогресс',
-    `- Прочитано разделов: ${state.completedChapters.length} (из 26)`,
+    `- Прочитано разделов: ${state.completedChapters.length} (из ${TOTAL_CHAPTERS})`,
     `- Последний открытый раздел: \`${state.lastVisitedChapterId}\``,
     `- Записей в дневнике: ${state.journal.length}`,
     `- Прохождений «Шкалы самосострадания»: ${state.testAttempts.length}`,
@@ -161,10 +163,10 @@ export function buildLettersMarkdown(state) {
 
 function extractChapterKey(exerciseId, attempt) {
   if (attempt && typeof attempt.chapterId === 'string' && attempt.chapterId.trim()) {
-    return attempt.chapterId.trim();
+    return sanitizeChapterKey(attempt.chapterId);
   }
-  const m = /^([a-z0-9]+)/i.exec(exerciseId);
-  return m ? m[1] : 'other';
+  const m = /^([a-z0-9_-]+)/i.exec(String(exerciseId || ''));
+  return sanitizeChapterKey(m ? m[1] : 'other');
 }
 
 export function buildExercisesMarkdownByChapter(state) {

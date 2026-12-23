@@ -8,6 +8,7 @@ import { copyToClipboard, formatLetterPrompt } from '../utils/chatExport';
 interface SpecialExercisePanelProps {
   specialType: NonNullable<ExerciseDef['specialType']>;
   exercise: ExerciseDef;
+  mode: 'local' | 'telegram';
   state: UserState;
   draft: ExerciseAttempt;
   onToggleOption: (opt: string) => void;
@@ -20,6 +21,7 @@ interface SpecialExercisePanelProps {
 export const SpecialExercisePanel: React.FC<SpecialExercisePanelProps> = ({
   specialType,
   exercise,
+  mode,
   state,
   draft,
   onToggleOption,
@@ -179,7 +181,11 @@ export const SpecialExercisePanel: React.FC<SpecialExercisePanelProps> = ({
                   }}
                 >
                   <span style={{ fontFamily: 'var(--font-serif)', fontSize: 15 }}>«{phrase}»</span>
-                  <button className="btn btn-ghost btn-sm" onClick={() => removePhrase(idx)}>
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    aria-label="Удалить фразу"
+                    onClick={() => removePhrase(idx)}
+                  >
                     <Trash2 size={14} />
                   </button>
                 </div>
@@ -221,7 +227,11 @@ export const SpecialExercisePanel: React.FC<SpecialExercisePanelProps> = ({
       }));
       setLetterTitle('');
       setLetterContent('');
-      onToast('Письмо сохранено в «Мои опоры» и user-data/markdown/letters.md');
+      onToast(
+        mode === 'telegram'
+          ? 'Письмо сохранено в «Мои опоры»'
+          : 'Письмо сохранено в «Мои опоры» и user-data/markdown/letters.md'
+      );
     };
     return (
       <div>
@@ -275,7 +285,7 @@ export const SpecialExercisePanel: React.FC<SpecialExercisePanelProps> = ({
                       <button
                         className="btn btn-ghost btn-sm"
                         onClick={async () => {
-                          const ok = await copyToClipboard(formatLetterPrompt(letter));
+                          const ok = await copyToClipboard(formatLetterPrompt(letter, mode === 'local'));
                           onToast(ok ? 'Письмо скопировано для чата' : 'Не удалось скопировать');
                         }}
                       >
@@ -283,6 +293,7 @@ export const SpecialExercisePanel: React.FC<SpecialExercisePanelProps> = ({
                       </button>
                       <button
                         className="btn btn-ghost btn-sm"
+                        aria-label="Удалить письмо"
                         onClick={() =>
                           onUpdateAnchors((a) => ({
                             ...a,

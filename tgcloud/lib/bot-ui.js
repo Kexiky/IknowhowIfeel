@@ -154,12 +154,24 @@ export async function ensureBotCommands(force = false) {
   }
 }
 
+async function safeEditMessage(payload) {
+  try {
+    await api.editMessageText(payload);
+  } catch (err) {
+    const desc = String(err?.description || err?.message || '');
+    if (err?.code === 400 && /message is not modified/i.test(desc)) {
+      return;
+    }
+    console.warn('[bot] editMessageText:', desc || err);
+  }
+}
+
 export async function sendInvitesList(chatId, messageIdToEdit = null) {
   const invites = await listActiveInvites();
   if (invites.length === 0) {
     const text = 'Активных инвайт-ссылок пока нет. Создайте новую командой /invite';
     if (messageIdToEdit) {
-      await api.editMessageText({ chat_id: chatId, message_id: messageIdToEdit, text });
+      await safeEditMessage({ chat_id: chatId, message_id: messageIdToEdit, text });
     } else {
       await api.sendMessage({ chat_id: chatId, text });
     }
@@ -194,7 +206,7 @@ export async function sendInvitesList(chatId, messageIdToEdit = null) {
   };
 
   if (messageIdToEdit) {
-    await api.editMessageText({ ...payload, message_id: messageIdToEdit });
+    await safeEditMessage({ ...payload, message_id: messageIdToEdit });
   } else {
     await api.sendMessage(payload);
   }
@@ -205,7 +217,7 @@ export async function sendUsersList(chatId, messageIdToEdit = null) {
   if (users.length === 0) {
     const text = 'В списке пока нет приглашённых пользователей.';
     if (messageIdToEdit) {
-      await api.editMessageText({ chat_id: chatId, message_id: messageIdToEdit, text });
+      await safeEditMessage({ chat_id: chatId, message_id: messageIdToEdit, text });
     } else {
       await api.sendMessage({ chat_id: chatId, text });
     }
@@ -236,7 +248,7 @@ export async function sendUsersList(chatId, messageIdToEdit = null) {
   };
 
   if (messageIdToEdit) {
-    await api.editMessageText({ ...payload, message_id: messageIdToEdit });
+    await safeEditMessage({ ...payload, message_id: messageIdToEdit });
   } else {
     await api.sendMessage(payload);
   }

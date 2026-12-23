@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -18,6 +18,7 @@ interface ExerciseCardProps {
   chapterId: string;
   chapterTitle: string;
   exercise: ExerciseDef;
+  mode: 'local' | 'telegram';
   state: UserState;
   onSaveAttempt: (exerciseId: string, attempt: ExerciseAttempt) => void;
   onUpdateAnchors: (updater: (anchors: UserState['anchors']) => UserState['anchors']) => void;
@@ -50,6 +51,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   chapterId,
   chapterTitle,
   exercise,
+  mode,
   state,
   onSaveAttempt,
   onUpdateAnchors,
@@ -59,27 +61,35 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   const attempts = state.exercises[exercise.id] || [];
   const sorted = [...attempts].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
 
-  const [selectedId, setSelectedId] = useState<string | null>(sorted[0]?.id || null);
   const [draft, setDraft] = useState<ExerciseAttempt>(() => sorted[0] || makeEmptyAttempt(chapterId, exercise));
   const [fftOpen, setFftOpen] = useState(false);
+  const hasLocalEditRef = useRef(false);
+  const prevExerciseKeyRef = useRef(`${chapterId}:${exercise.id}`);
 
   useEffect(() => {
+    const key = `${chapterId}:${exercise.id}`;
+    if (prevExerciseKeyRef.current !== key) {
+      prevExerciseKeyRef.current = key;
+      hasLocalEditRef.current = false;
+    }
+
+    if (hasLocalEditRef.current) return;
+
     const list = [...(state.exercises[exercise.id] || [])].sort((a, b) =>
       a.updatedAt < b.updatedAt ? 1 : -1
     );
     if (list.length === 0) {
-      setSelectedId(null);
       setDraft(makeEmptyAttempt(chapterId, exercise));
-    } else if (!selectedId) {
-      setSelectedId(list[0].id);
+    } else {
       setDraft(list[0]);
     }
-  }, [exercise.id, chapterId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exercise.id, chapterId, state.exercises]);
 
   const commit = (next: ExerciseAttempt) => {
+    hasLocalEditRef.current = true;
     const stamped = { ...next, updatedAt: new Date().toISOString() };
     setDraft(stamped);
-    setSelectedId(stamped.id);
     onSaveAttempt(exercise.id, stamped);
   };
 
@@ -101,19 +111,19 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   };
 
   const handleNewAttempt = () => {
+    hasLocalEditRef.current = true;
     const fresh = makeEmptyAttempt(chapterId, exercise);
     setDraft(fresh);
-    setSelectedId(fresh.id);
     onToast('Открыта новая пустая запись для повторного прохождения');
   };
 
   const handleSelectAttempt = (att: ExerciseAttempt) => {
-    setSelectedId(att.id);
+    hasLocalEditRef.current = true;
     setDraft(att);
   };
 
   const handleDiscuss = async () => {
-    const text = formatExercisePrompt(chapterTitle, chapterId, draft);
+    const text = formatExercisePrompt(chapterTitle, chapterId, draft, mode === 'local');
     const ok = await copyToClipboard(text);
     onToast(ok ? 'Скопировано для обсуждения в чате' : 'Не удалось скопировать');
   };
@@ -121,8 +131,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
   const isSpecialOnly =
     exercise.specialType === 'scale-test' ||
     exercise.specialType === 'compassionate-letter' ||
-    exercise.specialType === 'vow' ||
-    exercise.specialType === 'phrases-builder';
+    exercise.specialType === 'vow';
 
   return (
     <div className="practice-card exercise" id={exercise.id}>
@@ -182,6 +191,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
         <SpecialExercisePanel
           specialType={exercise.specialType}
           exercise={exercise}
+          mode={mode}
           state={state}
           draft={draft}
           onToggleOption={handleToggleOption}
@@ -195,7 +205,8 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
       {!isSpecialOnly &&
         exercise.specialType !== 'stress-matrix' &&
         exercise.specialType !== 'gratitude-5-5' &&
-        exercise.specialType !== 'appreciate-5' && (
+        exercise.specialType !== 'appreciate-5' &&
+        exercise.specialType !== 'phrases-builder' && (
           <>
             {exercise.options &&
               exercise.specialType !== 'touches' &&

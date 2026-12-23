@@ -33,13 +33,8 @@ export type SpecialExerciseType =
   | 'core-beliefs'
   | 'stress-matrix'
   | 'vow'
-  | 'yin-yang-needs'
-  | 'progress-stage'
-  | 'daily-care'
   | 'gratitude-5-5'
-  | 'appreciate-5'
-  | 'remember-final'
-  | 'unmet-needs';
+  | 'appreciate-5';
 
 export interface ExerciseDef {
   id: string;

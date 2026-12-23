@@ -152,7 +152,10 @@ export async function fetchWorkbookState(): Promise<{
   return res.json();
 }
 
-export async function saveWorkbookState(state: UserState): Promise<{ savedAt: string }> {
+export async function saveWorkbookState(
+  state: UserState,
+  opts?: { keepalive?: boolean }
+): Promise<{ savedAt: string }> {
   if (isTelegramServerlessHost()) {
     try {
       return await callTelegramServerless<{ savedAt: string }>('saveState', { state });
@@ -165,6 +168,7 @@ export async function saveWorkbookState(state: UserState): Promise<{ savedAt: st
     method: 'PUT',
     headers: buildHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(state),
+    keepalive: Boolean(opts?.keepalive),
   });
   if (res.status === 401) {
     const data = await res.json().catch(() => null);

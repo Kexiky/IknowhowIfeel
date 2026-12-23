@@ -3,10 +3,28 @@ import { eq } from 'sdk/db';
 import { reminders } from '../schema.js';
 import { escapeHtml } from './bot-ui.js';
 import { WEBAPP_URL } from './config.js';
+import {
+  DEFAULT_TIME,
+  DEFAULT_TZ_OFFSET,
+  formatTzOffset,
+  getUserLocalClock,
+  isReminderDue,
+  parseTimeLocal,
+  parseTzOffset,
+  REMINDER_WINDOW_MIN,
+} from './reminders-core.js';
 import { loadUserState } from './state.js';
 
-export const DEFAULT_TIME = '20:00';
-export const DEFAULT_TZ_OFFSET = 180; // UTC+3
+export {
+  DEFAULT_TIME,
+  DEFAULT_TZ_OFFSET,
+  formatTzOffset,
+  getUserLocalClock,
+  isReminderDue,
+  parseTimeLocal,
+  parseTzOffset,
+  REMINDER_WINDOW_MIN,
+};
 
 const REMINDER_MESSAGES = [
   '🌿 <b>Минутка доброты к себе.</b>\nКак вы сейчас? Если день был непростым, положите руку на сердце и сделайте три мягких вдоха и выдоха.',
@@ -20,70 +38,6 @@ const REMINDER_MESSAGES = [
   '💧 <b>Неформальная практика.</b>\nНеобязательно долго медитировать: 3 минуты осознанного дыхания или тёплый чай уже считаются практикой.',
   '🕯 <b>Ваше тихое пространство.</b>\nРабочая тетрадь ждёт вас без дедлайнов и требований — заходите только если это откликается сейчас.',
 ];
-
-export function parseTimeLocal(str) {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(str || '').trim());
-  if (!m) return null;
-  const hh = Number(m[1]);
-  const mm = Number(m[2]);
-  if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
-    return null;
-  }
-  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-}
-
-export function parseTzOffset(str) {
-  const raw = String(str || '').trim().replace(/^utc\s*/i, '').replace(/^gmt\s*/i, '');
-  const m = /^([+-]?)(\d{1,2})(?::(\d{2}))?$/.exec(raw);
-  if (!m) return null;
-  const sign = m[1] === '-' ? -1 : 1;
-  const hh = Number(m[2]);
-  const mm = m[3] ? Number(m[3]) : 0;
-  if (mm < 0 || mm > 59) return null;
-  const total = sign * (hh * 60 + mm);
-  if (total < -720 || total > 840) return null;
-  return total;
-}
-
-export function formatTzOffset(offsetMin) {
-  const n = Math.round(Number(offsetMin) || 0);
-  const sign = n < 0 ? '-' : '+';
-  const abs = Math.abs(n);
-  const hh = Math.floor(abs / 60);
-  const mm = abs % 60;
-  return mm > 0 ? `UTC${sign}${hh}:${String(mm).padStart(2, '0')}` : `UTC${sign}${hh}`;
-}
-
-export function getUserLocalClock(nowMs, tzOffsetMin) {
-  const offsetMs = (Number(tzOffsetMin) || 0) * 60 * 1000;
-  const shifted = new Date(nowMs + offsetMs);
-  const y = shifted.getUTCFullYear();
-  const mo = shifted.getUTCMonth() + 1;
-  const d = shifted.getUTCDate();
-  const hh = shifted.getUTCHours();
-  const mm = shifted.getUTCMinutes();
-  const startOfYear = Date.UTC(y, 0, 0);
-  const dayOfYear = Math.floor((shifted.getTime() - startOfYear) / 86400000);
-  return {
-    dateStr: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
-    minutesOfDay: hh * 60 + mm,
-    dayOfYear,
-  };
-}
-
-export function isReminderDue(rem, nowMs = Date.now()) {
-  if (!rem || !rem.enabled) return { due: false, dateStr: '' };
-  const local = getUserLocalClock(nowMs, rem.tzOffsetMin);
-  if (rem.lastSentDate === local.dateStr) {
-    return { due: false, dateStr: local.dateStr };
-  }
-  const normalizedTime = parseTimeLocal(rem.timeLocal);
-  if (!normalizedTime) return { due: false, dateStr: local.dateStr };
-  const [hh, mm] = normalizedTime.split(':').map(Number);
-  const targetMin = hh * 60 + mm;
-  const due = local.minutesOfDay >= targetMin && local.minutesOfDay < targetMin + 45;
-  return { due, dateStr: local.dateStr };
-}
 
 export async function getReminder(userId) {
   const id = Number(userId);
@@ -210,8 +164,8 @@ export async function listEnabledReminders() {
   return db.select().from(reminders).where(eq(reminders.enabled, true)).all();
 }
 
-export async function buildReminderPayload(userId, nowMs = Date.now()) {
-  const local = getUserLocalClock(nowMs, DEFAULT_TZ_OFFSET);
+export async function buildReminderPayload(userId, nowMs = Date.now(), tzOffsetMin = DEFAULT_TZ_OFFSET) {
+  const local = getUserLocalClock(nowMs, tzOffsetMin);
   const idx = Math.abs(local.dayOfYear + Number(userId)) % REMINDER_MESSAGES.length;
   let text = REMINDER_MESSAGES[idx];
 

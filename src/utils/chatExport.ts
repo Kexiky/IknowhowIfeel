@@ -22,12 +22,19 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
-export function formatExercisePrompt(chapterTitle: string, chapterId: string, attempt: ExerciseAttempt): string {
+export function formatExercisePrompt(
+  chapterTitle: string,
+  chapterId: string,
+  attempt: ExerciseAttempt,
+  includeLocalPath = true
+): string {
   const lines = [
     `Я выполнил(а) упражнение «${attempt.exerciseTitle}» из рабочей тетради «Осознанное самосострадание» (${chapterTitle}).`,
-    `Локальный файл: user-data/markdown/exercises/${chapterId}.md`,
-    '',
   ];
+  if (includeLocalPath) {
+    lines.push(`Локальный файл: user-data/markdown/exercises/${chapterId}.md`);
+  }
+  lines.push('');
   if (attempt.selectedOptions && attempt.selectedOptions.length > 0) {
     lines.push('Отмеченные пункты:');
     attempt.selectedOptions.forEach((o) => lines.push(`- ${o}`));
@@ -48,12 +55,14 @@ export function formatExercisePrompt(chapterTitle: string, chapterId: string, at
   return lines.join('\n');
 }
 
-export function formatJournalPrompt(entry: JournalEntry): string {
+export function formatJournalPrompt(entry: JournalEntry, includeLocalPath = true): string {
   const lines = [
     `Хочу обсудить запись из «Дневника самосострадания» (${new Date(entry.date).toLocaleDateString('ru-RU')}): «${entry.title || 'Без названия'}».`,
-    'Локальный файл: user-data/markdown/journal.md',
-    '',
   ];
+  if (includeLocalPath) {
+    lines.push('Локальный файл: user-data/markdown/journal.md');
+  }
+  lines.push('');
   if (entry.emotions.length > 0) lines.push(`Эмоции: ${entry.emotions.join(', ')}`);
   if (entry.situation) lines.push(`\n**Ситуация:**\n${entry.situation}`);
   if (entry.mindfulness) lines.push(`\n**Осознанность:**\n${entry.mindfulness}`);
@@ -63,28 +72,33 @@ export function formatJournalPrompt(entry: JournalEntry): string {
   return lines.join('\n');
 }
 
-export function formatTestPrompt(attempt: TestAttempt): string {
-  return [
+export function formatTestPrompt(attempt: TestAttempt, includeLocalPath = true): string {
+  const lines = [
     `Я прошёл(ла) тест «Шкала самосострадания» (${new Date(attempt.date).toLocaleDateString('ru-RU')}).`,
-    `Локальный файл: user-data/markdown/tests.md`,
+  ];
+  if (includeLocalPath) {
+    lines.push(`Локальный файл: user-data/markdown/tests.md`);
+  }
+  lines.push(
     '',
     `- Общий балл: ${attempt.totalScore.toFixed(2)} / 5.00 (${attempt.level})`,
     `- Доброта к себе: ${attempt.subscales.kindness.toFixed(2)}`,
     `- Человеческая общность: ${attempt.subscales.commonHumanity.toFixed(2)}`,
     `- Осознанность: ${attempt.subscales.mindfulness.toFixed(2)}`,
     '',
-    'Помоги, пожалуйста, осмыслить этот результат и подбери 1–2 бережные практики из тетради, с которых можно начать.',
-  ].join('\n');
+    'Помоги, пожалуйста, осмыслить этот результат и подбери 1–2 бережные практики из тетради, с которых можно начать.'
+  );
+  return lines.join('\n');
 }
 
-export function formatLetterPrompt(letter: CompassionateLetter): string {
-  return [
+export function formatLetterPrompt(letter: CompassionateLetter, includeLocalPath = true): string {
+  const lines = [
     `Хочу поделиться своим сострадательным письмом себе (глава 11): «${letter.title}».`,
     `Метод: ${letter.method}`,
-    'Локальный файл: user-data/markdown/letters.md',
-    '',
-    letter.content,
-    '',
-    'Откликнись, пожалуйста, тепло и бережно.',
-  ].join('\n');
+  ];
+  if (includeLocalPath) {
+    lines.push('Локальный файл: user-data/markdown/letters.md');
+  }
+  lines.push('', letter.content, '', 'Откликнись, пожалуйста, тепло и бережно.');
+  return lines.join('\n');
 }
