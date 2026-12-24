@@ -17,6 +17,7 @@ import {
   Shield,
   Sparkles,
   Sun,
+  WifiOff,
 } from 'lucide-react';
 import { CHAPTER_METAS } from '../data/chapters';
 import type { AppView, UserState } from '../types/app';
@@ -30,6 +31,7 @@ interface SidebarProps {
   errorText: string | null;
   isOwner: boolean;
   mobileOpen: boolean;
+  onRetrySync?: () => void;
   onCloseMobile: () => void;
   onNavigate: (view: AppView) => void;
   onOpenSos: () => void;
@@ -45,6 +47,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   errorText,
   isOwner,
   mobileOpen,
+  onRetrySync,
   onCloseMobile,
   onNavigate,
   onOpenSos,
@@ -208,13 +211,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           <div
             className={`save-badge ${
-              status === 'saved' || status === 'idle' ? 'ok' : status === 'error' ? 'err' : ''
+              status === 'saved' || status === 'idle'
+                ? 'ok'
+                : status === 'offline'
+                ? 'warn'
+                : status === 'error'
+                ? 'err'
+                : ''
             }`}
+            onClick={status === 'offline' && onRetrySync ? onRetrySync : undefined}
+            role={status === 'offline' && onRetrySync ? 'button' : undefined}
+            title={status === 'offline' ? 'Нажмите, чтобы попробовать синхронизацию' : undefined}
           >
             {status === 'saving' || status === 'loading' ? (
               <>
                 <Loader2 size={13} className="spin" />
                 {mode === 'telegram' ? 'Сохранение в облако…' : 'Сохранение на диск…'}
+              </>
+            ) : status === 'offline' ? (
+              <>
+                <WifiOff size={13} />
+                Офлайн · сохранено локально
               </>
             ) : status === 'error' ? (
               <>

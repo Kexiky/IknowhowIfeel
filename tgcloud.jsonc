@@ -10,6 +10,12 @@
         "set": {
           "Referrer-Policy": "no-referrer"
         }
+      },
+      {
+        "path": "/sw.js",
+        "set": {
+          "Cache-Control": "no-cache"
+        }
       }
     ]
   },

@@ -38,6 +38,11 @@ export function getTelegramInitData(): string {
   return getWebApp()?.initData || '';
 }
 
+export function getTelegramUserId(): number | null {
+  const raw = getWebApp()?.initDataUnsafe?.user?.id;
+  return typeof raw === 'number' && Number.isInteger(raw) && raw > 0 ? raw : null;
+}
+
 export function isInTelegram(): boolean {
   return Boolean(getTelegramInitData());
 }

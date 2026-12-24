@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, LifeBuoy, Loader2, Lock, Menu } from 'lucide-react';
+import { CheckCircle2, LifeBuoy, Loader2, Lock, Menu, WifiOff } from 'lucide-react';
 import {
   CHAPTER_META_BY_ID,
   getCachedChapter,
@@ -68,6 +68,9 @@ export default function App() {
     updateState,
     status,
     serverLoaded,
+    isOffline,
+    syncedOfflineCount,
+    retrySync,
     errorText,
     dataDir,
     mode,
@@ -153,6 +156,12 @@ export default function App() {
     const t = window.setTimeout(() => setToast(null), 3200);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  useEffect(() => {
+    if (syncedOfflineCount > 0) {
+      showToast('Офлайн-записи синхронизированы');
+    }
+  }, [syncedOfflineCount, showToast]);
 
   useEffect(() => {
     const theme = state.settings.theme;
@@ -414,6 +423,7 @@ export default function App() {
         errorText={errorText}
         isOwner={isOwner}
         mobileOpen={mobileMenuOpen}
+        onRetrySync={retrySync}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onNavigate={navigate}
         onOpenSos={() => setSosState({ open: true, tab: 'break' })}
@@ -438,6 +448,18 @@ export default function App() {
       />
 
       <main className="main-area">
+        {(isOffline || status === 'offline') && (
+          <div className="offline-banner" role="status">
+            <span className="offline-banner-text">
+              <WifiOff size={15} />
+              Нет подключения — записи сохраняются на устройстве и синхронизируются автоматически
+            </span>
+            <button type="button" className="offline-banner-btn" onClick={retrySync}>
+              Повторить
+            </button>
+          </div>
+        )}
+
         {view.kind === 'dashboard' && (
           <Dashboard
             state={state}

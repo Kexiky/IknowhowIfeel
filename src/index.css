@@ -452,8 +452,48 @@ code {
 .save-badge.ok {
   color: var(--md-sys-color-primary);
 }
+.save-badge.warn {
+  color: var(--md-sys-color-ochre);
+  cursor: pointer;
+}
 .save-badge.err {
   color: var(--md-sys-color-error);
+}
+
+.offline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  background: var(--md-sys-color-ochre-container);
+  color: var(--md-sys-color-on-ochre-container);
+  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-ochre) 25%, transparent);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.offline-banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.offline-banner-btn {
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-on-ochre-container) 35%, transparent);
+  background: transparent;
+  color: var(--md-sys-color-on-ochre-container);
+  border-radius: var(--md-sys-shape-corner-full);
+  padding: 4px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.offline-banner-btn:hover {
+  background: color-mix(in srgb, var(--md-sys-color-on-ochre-container) 10%, transparent);
 }
 
 @keyframes spinAnim {
